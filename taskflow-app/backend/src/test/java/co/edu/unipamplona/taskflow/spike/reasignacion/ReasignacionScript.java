@@ -17,6 +17,8 @@ public class ReasignacionScript implements Reasignacion {
     public long crearTareaAsignada(long uid, long pid, String titulo, long asignadoId) {
         if (creadorDeProyecto.get(pid) != uid) throw Reasignacion.error(PROHIBIDO, "Solo el creador del proyecto puede crear tareas");
         if (!miembrosDeProyecto.get(pid).contains(asignadoId)) throw Reasignacion.error(ENTRADA_INVALIDA, "Solo se puede asignar a un miembro del proyecto (RN-01)");
+        long abiertas = tareas.values().stream().filter(x -> x[1] == asignadoId && x[2] == 0).count();
+        if (abiertas >= 3) throw Reasignacion.error(CONFLICTO, "La persona ya tiene 3 tareas abiertas");
         long id = siguienteId++;
         tareas.put(id, new long[] { pid, asignadoId, 0 });
         avisos.add(asignadoId + ":Se te asignó la tarea \"" + titulo + "\"");
@@ -28,6 +30,8 @@ public class ReasignacionScript implements Reasignacion {
         if (creadorDeProyecto.get(t[0]) != uid) throw Reasignacion.error(PROHIBIDO, "Solo el creador del proyecto puede editar tareas");
         if (!miembrosDeProyecto.get(t[0]).contains(nuevo)) throw Reasignacion.error(ENTRADA_INVALIDA, "Solo se puede asignar a un miembro del proyecto (RN-01)");
         if (t[1] == nuevo) return;
+        long abiertas = tareas.values().stream().filter(x -> x[1] == nuevo && x[2] == 0).count();
+        if (abiertas >= 3) throw Reasignacion.error(CONFLICTO, "La persona ya tiene 3 tareas abiertas");
         t[1] = nuevo;
         avisos.add(nuevo + ":Se te asignó una tarea");
     }

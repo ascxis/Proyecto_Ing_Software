@@ -40,4 +40,17 @@ class ReasignacionEquivalenciaTest {
         assertEquals(ReglaNegocioException.Tipo.PROHIBIDO, error(() -> s.reasignar(2, t, 3)));
         assertEquals(2, s.asignadoDe(t));
     }
+
+    /** Cambio de regla introducido en ambas versiones (hipotético, solo para el experimento): tope de 3 tareas abiertas. */
+    @ParameterizedTest @MethodSource("alternativas")
+    void caso4_cambioDeRegla_topeDeTresTareasAbiertas_alCrearYAlReasignar(Supplier<Reasignacion> f) {
+        var s = f.get();
+        for (int i = 0; i < 3; i++) s.crearTareaAsignada(1, 1, "T" + i, 3);
+        long otra = s.crearTareaAsignada(1, 1, "Otra", 2);
+        assertEquals(ReglaNegocioException.Tipo.CONFLICTO, error(() -> s.crearTareaAsignada(1, 1, "Cuarta", 3)));
+        assertEquals(ReglaNegocioException.Tipo.CONFLICTO, error(() -> s.reasignar(1, otra, 3)));
+        s.completar(1);                                         // al completar una, vuelve a haber cupo
+        s.reasignar(1, otra, 3);
+        assertEquals(3, s.asignadoDe(otra));
+    }
 }

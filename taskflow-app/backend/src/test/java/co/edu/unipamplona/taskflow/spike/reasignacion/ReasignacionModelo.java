@@ -13,13 +13,18 @@ public class ReasignacionModelo implements Reasignacion {
         void exigirCreador(long uid, String accion) {
             if (creadorId != uid) throw Reasignacion.error(PROHIBIDO, "Solo el creador del proyecto puede " + accion + " tareas");
         }
+        final List<TareaM> tareas = new ArrayList<>();
         void exigirMiembro(long uid) {
             if (!miembros.contains(uid)) throw Reasignacion.error(ENTRADA_INVALIDA, "Solo se puede asignar a un miembro del proyecto (RN-01)");
+            if (tareas.stream().filter(t -> t.asignadoId == uid && !t.completada).count() >= 3)
+                throw Reasignacion.error(CONFLICTO, "La persona ya tiene 3 tareas abiertas");
         }
         TareaM crearTarea(long uid, long id, String titulo, long asignadoId) {
             exigirCreador(uid, "crear");
             exigirMiembro(asignadoId);
-            return new TareaM(id, this, titulo, asignadoId);
+            TareaM t = new TareaM(id, this, titulo, asignadoId);
+            tareas.add(t);
+            return t;
         }
     }
 
