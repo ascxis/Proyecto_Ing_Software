@@ -6,9 +6,14 @@ import static co.edu.unipamplona.taskflow.core.ReglaNegocioException.Tipo.*;
 public class CambiarEstadoTarea {
     private final TareaPuerto tareas;
     private final NotificadorPuerto notificador;
+    private final PoliticaTransicion politica;
 
     public CambiarEstadoTarea(TareaPuerto tareas, NotificadorPuerto notificador) {
-        this.tareas = tareas; this.notificador = notificador;
+        this(tareas, notificador, PoliticaTransicion.LIBRE);                // RN-09: comportamiento previo intacto
+    }
+
+    public CambiarEstadoTarea(TareaPuerto tareas, NotificadorPuerto notificador, PoliticaTransicion politica) {
+        this.tareas = tareas; this.notificador = notificador; this.politica = politica;
     }
 
     public TareaVista ejecutar(long usuarioId, long tareaId, String estadoTexto, Long versionCliente) {
@@ -22,6 +27,8 @@ public class CambiarEstadoTarea {
         if (versionCliente != t.version())
             throw new ReglaNegocioException(CONFLICTO, "La tarea fue modificada por otra persona; recarga e intenta de nuevo");
         if (t.estado() == nuevo) return t;                       // mismo estado: no notifica de nuevo
+        if (!politica.permite(t.estado(), nuevo))
+            throw new ReglaNegocioException(ENTRADA_INVALIDA, "Transición no permitida: " + t.estado().texto() + " → " + nuevo.texto());
         TareaVista guardada = tareas.guardarEstado(tareaId, nuevo);
         if (t.creadorProyectoId() != usuarioId)
             notificador.avisar(t.creadorProyectoId(), t.asignadoNombre() + " cambió \"" + t.titulo() + "\" a " + nuevo.texto());
