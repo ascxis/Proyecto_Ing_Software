@@ -34,6 +34,11 @@ public class Proyecto {
     public List<MiembroProyecto> getMiembros() { return miembros; }
 
     public void agregarMiembro(Usuario u, RolProyecto rol) { miembros.add(new MiembroProyecto(this, u, rol)); }
+    /** RN-01 para la fábrica de tareas: compara por identidad o por id (sirve también con objetos aún no guardados). */
+    public boolean incluye(Usuario u) {
+        return miembros.stream().map(MiembroProyecto::getUsuario)
+                .anyMatch(m -> m == u || (m.getId() != null && m.getId().equals(u.getId())));
+    }
     public boolean tieneMiembro(Long usuarioId) {
         return miembros.stream().anyMatch(m -> m.getUsuario().getId().equals(usuarioId));
     }

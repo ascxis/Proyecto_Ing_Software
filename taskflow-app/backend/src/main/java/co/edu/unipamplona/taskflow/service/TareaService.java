@@ -49,7 +49,7 @@ public class TareaService {
     public TareaDto crear(Long uid, Long pid, TareaReq r) {
         Proyecto p = proyectos.cargar(pid, uid);
         Usuario asignado = asignable(p, r.asignadoId());
-        Tarea t = tareas.save(new Tarea(p, r.titulo(), r.descripcion(), Mapeo.prioridad(r.prioridad()), Mapeo.fecha(r.fechaLimite()), asignado));
+        Tarea t = tareas.save(FabricaTarea.crear(p, r.titulo(), r.descripcion(), Mapeo.prioridad(r.prioridad()), Mapeo.fecha(r.fechaLimite()), asignado));
         if (asignado != null) notificarAsignacion(asignado, t, p);
         return Mapeo.tarea(t);
     }
