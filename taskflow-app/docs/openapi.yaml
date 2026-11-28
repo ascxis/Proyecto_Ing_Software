@@ -257,7 +257,7 @@ components:
       type: object
       required: [titulo]
       properties:
-        titulo: { type: string }
+        titulo: { type: string, minLength: 1, maxLength: 255, description: "Se guarda sin espacios alrededor; más de 255 caracteres o en blanco devuelve 400" }
         descripcion: { type: string }
         prioridad: { type: string, enum: [ALTA, MEDIA, BAJA] }
         fechaLimite: { type: string, format: date }

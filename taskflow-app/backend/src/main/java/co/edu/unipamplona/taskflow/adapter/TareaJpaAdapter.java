@@ -22,7 +22,7 @@ public class TareaJpaAdapter implements TareaPuerto {
 
     @Override public TareaVista guardarEstado(long tareaId, EstadoTarea nuevo) {
         Tarea t = tareas.findById(tareaId).orElseThrow();
-        t.setEstado(co.edu.unipamplona.taskflow.domain.Estado.valueOf(nuevo.name()));
+        t.cambiarEstado(co.edu.unipamplona.taskflow.domain.Estado.valueOf(nuevo.name()));
         return vista(tareas.saveAndFlush(t));      // el flush dispara la comprobación de @Version
     }
 
