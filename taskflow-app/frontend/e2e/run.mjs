@@ -127,6 +127,18 @@ await caso('E2E-17 un correo ya registrado con otra contraseña informa «ya reg
   assert.equal(await page.getByRole('navigation').count(), 0, 'no debe entrar con una contraseña ajena');
 });
 
+await caso('E2E-18 título de 256 caracteres: la interfaz muestra un error recuperable, conserva el formulario y con 255 crea la tarea', async (page) => {
+  await entrar(page, 'admin@gmail.com', 'admin123'); await abrirP1(page);
+  await page.getByRole('button', { name: '+ Nueva tarea' }).click();
+  await page.getByLabel('Título').fill('a'.repeat(256));
+  await page.getByRole('button', { name: 'Crear tarea' }).click();
+  await page.getByRole('status').waitFor(); assert.match(await page.getByRole('status').innerText(), /máximo 255/);
+  assert.equal((await page.getByLabel('Título').inputValue()).length, 256, 'el formulario debe seguir abierto con lo escrito');
+  await page.getByLabel('Título').fill('b'.repeat(255));
+  await page.getByRole('button', { name: 'Crear tarea' }).click();
+  await page.getByRole('region', { name: 'Pendiente' }).getByText('b'.repeat(255)).waitFor();
+});
+
 await browser.close(); srv.kill();
 const ok = resultados.filter((r) => r[1]).length;
 console.log(`\nResultado: ${ok}/${resultados.length} pruebas de extremo a extremo aprobadas`);

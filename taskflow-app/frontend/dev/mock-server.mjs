@@ -99,7 +99,8 @@ async function api(req, res, url) {
     }
     if (seg[3] === 'tareas' && m === 'GET') return send(res, 200, db.tareas.filter((t) => t.proyectoId === pr.id));
     if (seg[3] === 'tareas' && m === 'POST') {
-      const b = await body(req); if (!b.titulo) return err(res, 400, 'El título es obligatorio');
+      const b = await body(req); b.titulo = (b.titulo || '').trim(); if (!b.titulo) return err(res, 400, 'El título es obligatorio');
+      if (b.titulo.length > 255) return err(res, 400, 'El título admite como máximo 255 caracteres');   // espejo del objeto de valor Titulo (SW III, guía 08)
       if (b.asignadoId && !esMiembro(pr, b.asignadoId)) return err(res, 400, 'Solo se puede asignar a un miembro del proyecto (RN-01)');
       const t = { id: nid('t'), proyectoId: pr.id, titulo: b.titulo, descripcion: b.descripcion || '', prioridad: b.prioridad || 'MEDIA', estado: 'PENDIENTE', asignadoId: b.asignadoId || null, fechaLimite: b.fechaLimite || '', creadaEn: Date.now(), version: 0 };
       db.tareas.push(t);
