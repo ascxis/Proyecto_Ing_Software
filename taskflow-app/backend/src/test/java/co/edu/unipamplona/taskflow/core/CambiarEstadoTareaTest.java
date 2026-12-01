@@ -17,7 +17,8 @@ class CambiarEstadoTareaTest {
     }
     static class NotifMem implements NotificadorPuerto {
         List<String> enviados = new ArrayList<>();
-        public void avisar(long dest, String m) { enviados.add(dest + ":" + m); }
+        java.util.Set<Long> existentes = java.util.Set.of(1L, 2L);       // SW III, guía 09: igual que el adaptador real, ignora destinatarios inexistentes
+        public void avisar(long dest, String m) { if (existentes.contains(dest)) enviados.add(dest + ":" + m); }
     }
     static ReglaNegocioException.Tipo error(Runnable r) {
         try { r.run(); } catch (ReglaNegocioException e) { return e.tipo(); }
