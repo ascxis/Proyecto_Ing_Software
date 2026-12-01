@@ -6,6 +6,8 @@ spring:
   jpa:
     hibernate:
       ddl-auto: create-drop
+  flyway:
+    enabled: false        # H2 en memoria: el esquema lo crea Hibernate; la migración V1 se verifica contra PostgreSQL
 taskflow:
   seed: false
   jwt:
