@@ -44,10 +44,6 @@ public class TareaService {
     }
 
     // Helpers privados (refactor preventivo, guía 15): sin @Transactional; se ejecutan dentro de la transacción del método público.
-    private static void exigirTitulo(String titulo) {
-        if (titulo == null || titulo.isBlank()) throw new ReglaNegocioException(ReglaNegocioException.Tipo.ENTRADA_INVALIDA, "El título es obligatorio");
-    }
-
     private static void exigirCreador(Proyecto p, Long uid, String accion) {
         if (!p.getCreador().getId().equals(uid)) throw new ReglaNegocioException(ReglaNegocioException.Tipo.PROHIBIDO, "Solo el creador del proyecto puede " + accion + " tareas");
     }
@@ -59,7 +55,6 @@ public class TareaService {
     @Transactional
     public TareaDto crear(Long uid, Long pid, TareaReq r) {
         Proyecto p = proyectos.cargar(pid, uid);
-        exigirTitulo(r.titulo());
         Usuario asignado = asignable(p, r.asignadoId());
         Tarea t = tareas.save(new Tarea(p, r.titulo(), r.descripcion(), Mapeo.prioridad(r.prioridad()), Mapeo.fecha(r.fechaLimite()), asignado));
         if (asignado != null) notificarAsignacion(asignado, t, p);
@@ -118,7 +113,6 @@ public class TareaService {
         Tarea t = cargar(tid, uid);
         Proyecto p = t.getProyecto();
         exigirCreador(p, uid, "editar");
-        if (r.titulo() != null) exigirTitulo(r.titulo());   // N6: un título en blanco tampoco se acepta al editar
         Long anterior = t.getAsignado() == null ? null : t.getAsignado().getId();
         Usuario nuevo = r.asignadoId() == null ? t.getAsignado() : asignable(p, r.asignadoId());   // "" quita la asignación
         t.actualizar(r.titulo(), r.descripcion(), r.prioridad() == null ? null : Mapeo.prioridad(r.prioridad()), r.fechaLimite() == null ? t.getFechaLimite() : Mapeo.fecha(r.fechaLimite()));   // N7: ausente = conservar; "" = quitar

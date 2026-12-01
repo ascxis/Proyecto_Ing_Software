@@ -3,6 +3,7 @@ package co.edu.unipamplona.taskflow.domain;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Objects;
 
 @Entity
 @Table(name = "tareas")
@@ -35,7 +36,7 @@ public class Tarea {
 
     protected Tarea() { }
     public Tarea(Proyecto proyecto, String titulo, String descripcion, Prioridad prioridad, LocalDate fechaLimite, Usuario asignado) {
-        this.proyecto = proyecto; this.titulo = titulo; this.descripcion = descripcion;
+        this.proyecto = proyecto; this.titulo = new Titulo(titulo).valor(); this.descripcion = descripcion;
         this.prioridad = prioridad; this.fechaLimite = fechaLimite; this.asignado = asignado;
     }
     public Long getId() { return id; }
@@ -47,10 +48,11 @@ public class Tarea {
     public Usuario getAsignado() { return asignado; }
     public LocalDate getFechaLimite() { return fechaLimite; }
     public Long getVersion() { return version == null ? 0L : version; }
-    public void setEstado(Estado estado) { this.estado = estado; }
+    /** Único punto de cambio del estado (SW III, guía 08): reemplaza al setter público; el estado nunca queda nulo. */
+    public void cambiarEstado(Estado nuevo) { this.estado = Objects.requireNonNull(nuevo, "estado"); }
     public void setAsignado(Usuario asignado) { this.asignado = asignado; }
     public void actualizar(String titulo, String descripcion, Prioridad prioridad, LocalDate fechaLimite) {
-        if (titulo != null) this.titulo = titulo;
+        if (titulo != null) this.titulo = new Titulo(titulo).valor();   // N6 y frontera de 255 caracteres
         if (descripcion != null) this.descripcion = descripcion;
         if (prioridad != null) this.prioridad = prioridad;
         this.fechaLimite = fechaLimite;

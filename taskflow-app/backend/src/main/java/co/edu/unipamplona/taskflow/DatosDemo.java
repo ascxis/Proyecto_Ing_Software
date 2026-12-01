@@ -43,6 +43,6 @@ public class DatosDemo implements CommandLineRunner {
     }
 
     private static Tarea nueva(Proyecto p, String t, String d, Prioridad pr, Estado e, Usuario a, String f) {
-        Tarea x = new Tarea(p, t, d, pr, LocalDate.parse(f), a); x.setEstado(e); return x;
+        Tarea x = new Tarea(p, t, d, pr, LocalDate.parse(f), a); x.cambiarEstado(e); return x;
     }
 }
