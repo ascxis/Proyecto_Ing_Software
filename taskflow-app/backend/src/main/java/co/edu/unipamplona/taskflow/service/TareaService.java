@@ -5,14 +5,12 @@ import co.edu.unipamplona.taskflow.core.ReglaNegocioException;
 import co.edu.unipamplona.taskflow.domain.*;
 import co.edu.unipamplona.taskflow.dto.Dto.*;
 import co.edu.unipamplona.taskflow.repo.*;
-import co.edu.unipamplona.taskflow.web.ApiException;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,17 +39,17 @@ public class TareaService {
     private Usuario asignable(Proyecto p, String asignadoId) {
         if (asignadoId == null || asignadoId.isBlank()) return null;
         Long id = Mapeo.id(asignadoId);
-        if (!p.tieneMiembro(id)) throw new ApiException(HttpStatus.BAD_REQUEST, "Solo se puede asignar a un miembro del proyecto (RN-01)");
-        return usuarios.findById(id).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
+        if (!p.tieneMiembro(id)) throw new ReglaNegocioException(ReglaNegocioException.Tipo.ENTRADA_INVALIDA, "Solo se puede asignar a un miembro del proyecto (RN-01)");
+        return usuarios.findById(id).orElseThrow(() -> new ReglaNegocioException(ReglaNegocioException.Tipo.NO_ENCONTRADA, "Usuario no encontrado"));
     }
 
     // Helpers privados (refactor preventivo, guía 15): sin @Transactional; se ejecutan dentro de la transacción del método público.
     private static void exigirTitulo(String titulo) {
-        if (titulo == null || titulo.isBlank()) throw new ApiException(HttpStatus.BAD_REQUEST, "El título es obligatorio");
+        if (titulo == null || titulo.isBlank()) throw new ReglaNegocioException(ReglaNegocioException.Tipo.ENTRADA_INVALIDA, "El título es obligatorio");
     }
 
     private static void exigirCreador(Proyecto p, Long uid, String accion) {
-        if (!p.getCreador().getId().equals(uid)) throw new ApiException(HttpStatus.FORBIDDEN, "Solo el creador del proyecto puede " + accion + " tareas");
+        if (!p.getCreador().getId().equals(uid)) throw new ReglaNegocioException(ReglaNegocioException.Tipo.PROHIBIDO, "Solo el creador del proyecto puede " + accion + " tareas");
     }
 
     private void notificarAsignacion(Usuario destino, Tarea t, Proyecto p) {
@@ -69,14 +67,14 @@ public class TareaService {
     }
 
     private Tarea cargar(Long tid, Long uid) {
-        Tarea t = tareas.findById(tid).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Tarea no encontrada"));
-        if (!miembros.existsByProyectoIdAndUsuarioId(t.getProyecto().getId(), uid)) throw new ApiException(HttpStatus.NOT_FOUND, "Tarea no encontrada");
+        Tarea t = tareas.findById(tid).orElseThrow(() -> new ReglaNegocioException(ReglaNegocioException.Tipo.NO_ENCONTRADA, "Tarea no encontrada"));
+        if (!miembros.existsByProyectoIdAndUsuarioId(t.getProyecto().getId(), uid)) throw new ReglaNegocioException(ReglaNegocioException.Tipo.NO_ENCONTRADA, "Tarea no encontrada");
         return t;
     }
 
     /**
      * Delegado al núcleo hexagonal (core.CambiarEstadoTarea): RN-02, RN-05, RN-09 y control de versión viven allí,
-     * sin dependencias de Spring/JPA. Este método solo traduce los errores de negocio a códigos HTTP.
+     * sin dependencias de Spring/JPA. Los errores de negocio se propagan tipados; ApiExceptionHandler los traduce a HTTP.
      */
     /**
      * Endpoint crítico instrumentado (guía 13). Una sola Observation de Micrometer produce:
@@ -99,7 +97,7 @@ public class TareaService {
                 contar(e.tipo().name().toLowerCase(), r.estado());
                 LOG.atWarn().addKeyValue("tareaId", tid).addKeyValue("estadoDestino", estadoConocido(r.estado()))
                         .addKeyValue("resultado", e.tipo().name().toLowerCase()).log("cambio de estado rechazado");
-                throw new ApiException(http(e.tipo()), e.getMessage());
+                throw e;                                  // la capa web decide el código HTTP (SW III, guía 05)
             }
             return Mapeo.tarea(cargar(tid, uid));
         });
@@ -114,14 +112,6 @@ public class TareaService {
         catch (IllegalArgumentException | NullPointerException e) { return "INVALIDO"; }
     }
 
-    private static HttpStatus http(ReglaNegocioException.Tipo t) {
-        return switch (t) {
-            case ENTRADA_INVALIDA -> HttpStatus.BAD_REQUEST;
-            case NO_ENCONTRADA -> HttpStatus.NOT_FOUND;
-            case PROHIBIDO -> HttpStatus.FORBIDDEN;
-            case CONFLICTO -> HttpStatus.CONFLICT;
-        };
-    }
 
     @Transactional
     public TareaDto editar(Long uid, Long tid, TareaReq r) {

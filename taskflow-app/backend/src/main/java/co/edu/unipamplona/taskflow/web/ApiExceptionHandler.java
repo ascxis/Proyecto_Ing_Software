@@ -1,5 +1,6 @@
 package co.edu.unipamplona.taskflow.web;
 
+import co.edu.unipamplona.taskflow.core.ReglaNegocioException;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +20,22 @@ public class ApiExceptionHandler {
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Map<String, String>> negocio(ApiException e) {
         return ResponseEntity.status(e.getStatus()).body(Map.of("error", e.getMessage()));
+    }
+
+    /**
+     * Errores de negocio tipados que llegan desde core y service (SW III, guía 05): solo esta capa conoce HTTP.
+     * Se conserva el mismo código que antes devolvía cada servicio, de modo que el contrato OpenAPI no cambia.
+     */
+    @ExceptionHandler(ReglaNegocioException.class)
+    public ResponseEntity<Map<String, String>> reglaNegocio(ReglaNegocioException e) {
+        HttpStatus status = switch (e.tipo()) {
+            case ENTRADA_INVALIDA -> HttpStatus.BAD_REQUEST;
+            case NO_ENCONTRADA -> HttpStatus.NOT_FOUND;
+            case PROHIBIDO -> HttpStatus.FORBIDDEN;
+            case CONFLICTO -> HttpStatus.CONFLICT;
+            case NO_AUTENTICADO -> HttpStatus.UNAUTHORIZED;
+        };
+        return ResponseEntity.status(status).body(Map.of("error", e.getMessage()));
     }
 
     /** Dos escrituras sobre la misma versión de una tarea: gana una y la otra recibe 409. */

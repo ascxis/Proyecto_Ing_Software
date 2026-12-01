@@ -1,12 +1,11 @@
 package co.edu.unipamplona.taskflow.service;
 
+import co.edu.unipamplona.taskflow.core.ReglaNegocioException;
 import co.edu.unipamplona.taskflow.domain.Notificacion;
 import co.edu.unipamplona.taskflow.domain.Usuario;
 import co.edu.unipamplona.taskflow.dto.Dto.NotificacionDto;
 import co.edu.unipamplona.taskflow.repo.NotificacionRepository;
-import co.edu.unipamplona.taskflow.web.ApiException;
 import java.util.List;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,7 +25,7 @@ public class NotificacionService {
     @Transactional
     public NotificacionDto leer(Long uid, Long id) {
         Notificacion n = repo.findById(id).filter(x -> x.getDestinatario().getId().equals(uid))
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "No encontrada"));
+                .orElseThrow(() -> new ReglaNegocioException(ReglaNegocioException.Tipo.NO_ENCONTRADA, "No encontrada"));
         n.marcarLeida();
         return Mapeo.notificacion(n);
     }

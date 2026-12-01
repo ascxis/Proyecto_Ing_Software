@@ -1,11 +1,10 @@
 package co.edu.unipamplona.taskflow.service;
 
+import co.edu.unipamplona.taskflow.core.ReglaNegocioException;
 import co.edu.unipamplona.taskflow.domain.*;
 import co.edu.unipamplona.taskflow.dto.Dto.*;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
-import co.edu.unipamplona.taskflow.web.ApiException;
-import org.springframework.http.HttpStatus;
 
 /** Conversión entre entidades y DTO (la interfaz usa ids como texto y fechas «aaaa-mm-dd» o vacío). */
 final class Mapeo {
@@ -25,18 +24,18 @@ final class Mapeo {
 
     static Long id(String texto) {
         try { return Long.valueOf(texto); }
-        catch (NumberFormatException | NullPointerException e) { throw new ApiException(HttpStatus.NOT_FOUND, "No encontrado"); }
+        catch (NumberFormatException | NullPointerException e) { throw new ReglaNegocioException(ReglaNegocioException.Tipo.NO_ENCONTRADA, "No encontrado"); }
     }
 
     static LocalDate fecha(String texto) {
         if (texto == null || texto.isBlank()) return null;
         try { return LocalDate.parse(texto); }
-        catch (DateTimeParseException e) { throw new ApiException(HttpStatus.BAD_REQUEST, "Fecha inválida (use aaaa-mm-dd)"); }
+        catch (DateTimeParseException e) { throw new ReglaNegocioException(ReglaNegocioException.Tipo.ENTRADA_INVALIDA, "Fecha inválida (use aaaa-mm-dd)"); }
     }
 
     static Prioridad prioridad(String texto) {
         if (texto == null || texto.isBlank()) return Prioridad.MEDIA;
         try { return Prioridad.valueOf(texto); }
-        catch (IllegalArgumentException e) { throw new ApiException(HttpStatus.BAD_REQUEST, "Prioridad inválida"); }
+        catch (IllegalArgumentException e) { throw new ReglaNegocioException(ReglaNegocioException.Tipo.ENTRADA_INVALIDA, "Prioridad inválida"); }
     }
 }

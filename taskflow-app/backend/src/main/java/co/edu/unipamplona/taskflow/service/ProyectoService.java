@@ -1,14 +1,13 @@
 package co.edu.unipamplona.taskflow.service;
 
+import co.edu.unipamplona.taskflow.core.ReglaNegocioException;
 import co.edu.unipamplona.taskflow.core.Avance;
 import co.edu.unipamplona.taskflow.domain.*;
 import co.edu.unipamplona.taskflow.dto.Dto.*;
 import co.edu.unipamplona.taskflow.repo.*;
-import co.edu.unipamplona.taskflow.web.ApiException;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,13 +36,13 @@ public class ProyectoService {
 
     /** Devuelve el proyecto solo si el usuario es miembro; en caso contrario 404 o 403. */
     Proyecto cargar(Long pid, Long uid) {
-        Proyecto p = proyectos.findById(pid).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Proyecto no encontrado"));
-        if (!miembros.existsByProyectoIdAndUsuarioId(pid, uid)) throw new ApiException(HttpStatus.FORBIDDEN, "No perteneces a este proyecto");
+        Proyecto p = proyectos.findById(pid).orElseThrow(() -> new ReglaNegocioException(ReglaNegocioException.Tipo.NO_ENCONTRADA, "Proyecto no encontrado"));
+        if (!miembros.existsByProyectoIdAndUsuarioId(pid, uid)) throw new ReglaNegocioException(ReglaNegocioException.Tipo.PROHIBIDO, "No perteneces a este proyecto");
         return p;
     }
 
     private void exigirCreador(Proyecto p, Long uid, String accion) {
-        if (!p.getCreador().getId().equals(uid)) throw new ApiException(HttpStatus.FORBIDDEN, "Solo el creador " + accion);
+        if (!p.getCreador().getId().equals(uid)) throw new ReglaNegocioException(ReglaNegocioException.Tipo.PROHIBIDO, "Solo el creador " + accion);
     }
 
     @Transactional(readOnly = true)
@@ -56,8 +55,8 @@ public class ProyectoService {
 
     @Transactional
     public ProyectoDto crear(Long uid, ProyectoReq r) {
-        if (r.nombre() == null || r.nombre().isBlank()) throw new ApiException(HttpStatus.BAD_REQUEST, "El nombre es obligatorio");
-        Usuario creador = usuarios.findById(uid).orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "No autenticado"));
+        if (r.nombre() == null || r.nombre().isBlank()) throw new ReglaNegocioException(ReglaNegocioException.Tipo.ENTRADA_INVALIDA, "El nombre es obligatorio");
+        Usuario creador = usuarios.findById(uid).orElseThrow(() -> new ReglaNegocioException(ReglaNegocioException.Tipo.NO_AUTENTICADO, "No autenticado"));
         Proyecto p = new Proyecto(r.nombre(), r.descripcion(), Mapeo.fecha(r.fechaLimite()), creador);
         p.agregarMiembro(creador, RolProyecto.CREADOR);                       // RN-06: el creador siempre es miembro
         Set<Long> otros = new LinkedHashSet<>();
@@ -73,7 +72,7 @@ public class ProyectoService {
         Proyecto p = cargar(pid, uid);
         exigirCreador(p, uid, "puede eliminar el proyecto");
         if (tareas.existsByProyectoIdAndEstadoNot(pid, Estado.COMPLETADA))
-            throw new ApiException(HttpStatus.CONFLICT, "No se puede eliminar un proyecto con tareas sin completar (RN-04)");
+            throw new ReglaNegocioException(ReglaNegocioException.Tipo.CONFLICTO, "No se puede eliminar un proyecto con tareas sin completar (RN-04)");
         tareas.deleteByProyectoId(pid);
         proyectos.delete(p);
     }
@@ -82,7 +81,7 @@ public class ProyectoService {
     public ProyectoDto agregarMiembro(Long uid, Long pid, Long nuevoId) {
         Proyecto p = cargar(pid, uid);
         exigirCreador(p, uid, "gestiona miembros");
-        Usuario u = usuarios.findById(nuevoId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
+        Usuario u = usuarios.findById(nuevoId).orElseThrow(() -> new ReglaNegocioException(ReglaNegocioException.Tipo.NO_ENCONTRADA, "Usuario no encontrado"));
         if (!p.tieneMiembro(nuevoId)) {
             p.agregarMiembro(u, RolProyecto.MIEMBRO);
             notificaciones.crear(u, "Fuiste añadido al proyecto " + p.getNombre());
@@ -94,7 +93,7 @@ public class ProyectoService {
     public ProyectoDto quitarMiembro(Long uid, Long pid, Long quitarId) {
         Proyecto p = cargar(pid, uid);
         exigirCreador(p, uid, "gestiona miembros");
-        if (p.getCreador().getId().equals(quitarId)) throw new ApiException(HttpStatus.BAD_REQUEST, "No se puede quitar al creador (RN-06)");
+        if (p.getCreador().getId().equals(quitarId)) throw new ReglaNegocioException(ReglaNegocioException.Tipo.ENTRADA_INVALIDA, "No se puede quitar al creador (RN-06)");
         p.getMiembros().removeIf(m -> m.getUsuario().getId().equals(quitarId));
         tareas.findByProyectoIdAndAsignadoId(pid, quitarId).forEach(t -> t.setAsignado(null));   // sus tareas quedan sin asignar
         return dto(p);
