@@ -54,7 +54,7 @@ public class TareaService {
         return Mapeo.tarea(t);
     }
 
-    private Tarea cargar(Long tid, Long uid) {
+    Tarea cargar(Long tid, Long uid) {
         Tarea t = tareas.findById(tid).orElseThrow(() -> new ReglaNegocioException(ReglaNegocioException.Tipo.NO_ENCONTRADA, "Tarea no encontrada"));
         if (!miembros.existsByProyectoIdAndUsuarioId(t.getProyecto().getId(), uid)) throw new ReglaNegocioException(ReglaNegocioException.Tipo.NO_ENCONTRADA, "Tarea no encontrada");
         return t;

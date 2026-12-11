@@ -22,5 +22,10 @@ public final class Dto {
     public record TareaReq(String titulo, String descripcion, String prioridad, String fechaLimite, String asignadoId) { }
     public record EstadoReq(String estado, Long version) { }
 
+    public record ComentarioDto(String id, String tareaId, String autorId, String autorNombre, String texto, long creadoEn) { }
+    public record ComentarioReq(String texto) { }
+    public record AdjuntoDto(String id, String tareaId, String nombre, String tipo, long tamano,
+                             String subidoPorId, String subidoPorNombre, long creadoEn) { }
+
     public record NotificacionDto(String id, String mensaje, long fecha, boolean leida) { }
 }
