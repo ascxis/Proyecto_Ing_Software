@@ -15,12 +15,21 @@ public final class Dto {
 
     public record MiembroDto(String usuarioId, String nombre, String rol) { }
     public record ProyectoDto(String id, String nombre, String descripcion, String fechaLimite, String creadorId,
-                              List<MiembroDto> miembros, long totalTareas, long completadas, int avance) { }
+                              List<MiembroDto> miembros, long totalTareas, long completadas, int avance, List<EtiquetaDto> etiquetas) { }
     public record ProyectoReq(String nombre, String descripcion, String fechaLimite, List<String> miembrosIds) { }
     public record MiembroReq(String usuarioId) { }
 
     public record TareaDto(String id, String proyectoId, String titulo, String descripcion, String prioridad, String estado,
-                           String asignadoId, String fechaLimite, long version) { }
+                           String asignadoId, String fechaLimite, long version, long creadaEn, Long completadaEn,
+                           List<String> etiquetasIds, int checklistTotal, int checklistHechos) { }
+
+    public record EtiquetaDto(String id, String proyectoId, String nombre, String color) { }
+    public record EtiquetaReq(String nombre, String color) { }
+    public record EtiquetasTareaReq(List<String> etiquetasIds) { }
+    public record ChecklistItemDto(String id, String tareaId, String texto, boolean hecho, int orden) { }
+    public record ChecklistReq(String texto, Boolean hecho) { }
+    public record ActividadDto(String id, String proyectoId, String tareaId, String autorId,
+                               String autorNombre, String tipo, String detalle, long creadoEn) { }
     /** version: opcional por compatibilidad; si se envía y no coincide con la vigente, la edición responde 409. */
     public record TareaReq(String titulo, String descripcion, String prioridad, String fechaLimite, String asignadoId, Long version) {
         public TareaReq(String titulo, String descripcion, String prioridad, String fechaLimite, String asignadoId) {

@@ -1,4 +1,4 @@
-import type { Adjunto, Comentario, Estado, Notificacion, Prioridad, Proyecto, Tarea, Usuario } from './types';
+import type { Actividad, Adjunto, ChecklistItem, ColorEtiqueta, Comentario, Estado, Etiqueta, Notificacion, Prioridad, Proyecto, Tarea, Usuario } from './types';
 
 export class ApiError extends Error { constructor(public status: number, message: string) { super(message); } }
 let token: string | null = null;
@@ -59,4 +59,15 @@ export const api = {
     return res.blob();
   },
   eliminarAdjunto: (id: string) => req<void>('DELETE', `/api/adjuntos/${e(id)}`),
+  checklist: (tid: string) => req<ChecklistItem[]>('GET', `/api/tareas/${e(tid)}/checklist`),
+  agregarPaso: (tid: string, texto: string) => req<ChecklistItem>('POST', `/api/tareas/${e(tid)}/checklist`, { texto }),
+  editarPaso: (id: string, d: { texto?: string; hecho?: boolean }) => req<ChecklistItem>('PUT', `/api/checklist/${e(id)}`, d),
+  eliminarPaso: (id: string) => req<void>('DELETE', `/api/checklist/${e(id)}`),
+  crearEtiqueta: (pid: string, d: { nombre: string; color: ColorEtiqueta }) => req<Etiqueta>('POST', `/api/proyectos/${e(pid)}/etiquetas`, d),
+  editarEtiqueta: (id: string, d: { nombre: string; color: ColorEtiqueta }) => req<Etiqueta>('PUT', `/api/etiquetas/${e(id)}`, d),
+  eliminarEtiqueta: (id: string) => req<void>('DELETE', `/api/etiquetas/${e(id)}`),
+  etiquetarTarea: (tid: string, etiquetasIds: string[]) => req<Tarea>('PUT', `/api/tareas/${e(tid)}/etiquetas`, { etiquetasIds }),
+  actividad: (limite = 30) => req<Actividad[]>('GET', `/api/actividad?limite=${limite}`),
+  actividadProyecto: (pid: string, limite = 50) => req<Actividad[]>('GET', `/api/proyectos/${e(pid)}/actividad?limite=${limite}`),
+  actividadTarea: (tid: string) => req<Actividad[]>('GET', `/api/tareas/${e(tid)}/actividad`),
 };

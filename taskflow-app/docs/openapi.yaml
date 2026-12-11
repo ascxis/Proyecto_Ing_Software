@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: TaskFlow API
-  version: 0.3.0
+  version: 0.4.0
   license: { name: Uso académico (Universidad de Pamplona), url: "https://github.com/ascxis/Proyecto_Ing_Software" }
   description: Contrato de la API REST de TaskFlow (diseño Design-First, FPI-22). Identificadores como texto.
 servers:
@@ -19,6 +19,8 @@ tags:
     description: Avisos de cambios de estado y comentarios
   - name: Colaboración
     description: Comentarios y archivos adjuntos de las tareas
+  - name: Organización
+    description: Checklist, etiquetas e historial de actividad
 paths:
   /api/auth/register:
     post:
@@ -367,6 +369,159 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+  /api/tareas/{id}/checklist:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listarChecklist
+      tags: [Organización]
+      summary: Pasos del checklist de la tarea, en orden (solo miembros)
+      responses:
+        '200': { description: Lista, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ChecklistItemDto' } } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: agregarPaso
+      tags: [Organización]
+      summary: Añadir un paso (creador del proyecto o persona asignada; máximo 50 por tarea)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ChecklistReq' } } }
+      responses:
+        '201': { description: Creado, content: { application/json: { schema: { $ref: '#/components/schemas/ChecklistItemDto' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/checklist/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: editarPaso
+      tags: [Organización]
+      summary: Cambiar el texto o marcar/desmarcar un paso (creador del proyecto o persona asignada)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ChecklistReq' } } }
+      responses:
+        '200': { description: Actualizado, content: { application/json: { schema: { $ref: '#/components/schemas/ChecklistItemDto' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: eliminarPaso
+      tags: [Organización]
+      summary: Eliminar un paso (creador del proyecto o persona asignada)
+      responses:
+        '204': { description: Eliminado }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/proyectos/{id}/etiquetas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listarEtiquetas
+      tags: [Organización]
+      summary: Etiquetas del proyecto (solo miembros)
+      responses:
+        '200': { description: Lista, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/EtiquetaDto' } } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: crearEtiqueta
+      tags: [Organización]
+      summary: Crear una etiqueta (solo el creador; máximo 20; nombre único sin distinguir mayúsculas)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/EtiquetaReq' } } }
+      responses:
+        '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/EtiquetaDto' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/etiquetas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: editarEtiqueta
+      tags: [Organización]
+      summary: Renombrar o cambiar el color de una etiqueta (solo el creador)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/EtiquetaReq' } } }
+      responses:
+        '200': { description: Actualizada, content: { application/json: { schema: { $ref: '#/components/schemas/EtiquetaDto' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: eliminarEtiqueta
+      tags: [Organización]
+      summary: Eliminar una etiqueta y quitarla de las tareas (solo el creador)
+      responses:
+        '204': { description: Eliminada }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/tareas/{id}/etiquetas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: etiquetarTarea
+      tags: [Organización]
+      summary: Reemplazar las etiquetas de una tarea (solo el creador; deben ser del mismo proyecto)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/EtiquetasTareaReq' } } }
+      responses:
+        '200': { description: Tarea actualizada, content: { application/json: { schema: { $ref: '#/components/schemas/TareaDto' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/actividad:
+    get:
+      operationId: actividadReciente
+      tags: [Organización]
+      summary: Actividad reciente de todos los proyectos del usuario, de la más nueva a la más antigua
+      parameters:
+        - { name: limite, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+      responses:
+        '200': { description: Lista, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ActividadDto' } } } } }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/proyectos/{id}/actividad:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: actividadProyecto
+      tags: [Organización]
+      summary: Actividad del proyecto (solo miembros)
+      parameters:
+        - { name: limite, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        '200': { description: Lista, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ActividadDto' } } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/tareas/{id}/actividad:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: actividadTarea
+      tags: [Organización]
+      summary: Historial de la tarea (solo miembros)
+      responses:
+        '200': { description: Lista, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ActividadDto' } } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
   /api/notificaciones/{id}/leer:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -431,6 +586,7 @@ components:
         totalTareas: { type: integer, format: int64 }
         completadas: { type: integer, format: int64 }
         avance: { type: integer, minimum: 0, maximum: 100 }
+        etiquetas: { type: array, items: { $ref: '#/components/schemas/EtiquetaDto' } }
     MiembroReq:
       type: object
       required: [usuarioId]
@@ -457,6 +613,11 @@ components:
         asignadoId: { type: string }
         fechaLimite: { type: string, format: date }
         version: { type: integer, format: int64, description: Control de concurrencia optimista }
+        creadaEn: { type: integer, format: int64, description: Milisegundos desde época }
+        completadaEn: { type: integer, format: int64, nullable: true, description: 'Momento en que pasó a COMPLETADA; null si no lo está' }
+        etiquetasIds: { type: array, items: { type: string } }
+        checklistTotal: { type: integer }
+        checklistHechos: { type: integer }
     EstadoReq:
       type: object
       required: [estado, version]
@@ -484,3 +645,35 @@ components:
     NotificacionDto:
       type: object
       properties: { id: { type: string }, mensaje: { type: string }, fecha: { type: integer, format: int64 }, leida: { type: boolean } }
+    EtiquetaReq:
+      type: object
+      required: [nombre, color]
+      properties:
+        nombre: { type: string, minLength: 1, maxLength: 40 }
+        color: { type: string, enum: [gris, rojo, naranja, amarillo, verde, azul, indigo, violeta, rosa] }
+    EtiquetaDto:
+      type: object
+      properties: { id: { type: string }, proyectoId: { type: string }, nombre: { type: string }, color: { type: string } }
+    EtiquetasTareaReq:
+      type: object
+      required: [etiquetasIds]
+      properties: { etiquetasIds: { type: array, items: { type: string } } }
+    ChecklistReq:
+      type: object
+      properties:
+        texto: { type: string, minLength: 1, maxLength: 255, description: Obligatorio al crear }
+        hecho: { type: boolean }
+    ChecklistItemDto:
+      type: object
+      properties: { id: { type: string }, tareaId: { type: string }, texto: { type: string }, hecho: { type: boolean }, orden: { type: integer } }
+    ActividadDto:
+      type: object
+      properties:
+        id: { type: string }
+        proyectoId: { type: string }
+        tareaId: { type: string, nullable: true }
+        autorId: { type: string }
+        autorNombre: { type: string }
+        tipo: { type: string, enum: [TAREA_CREADA, TAREA_EDITADA, ESTADO_CAMBIADO, TAREA_ELIMINADA, COMENTARIO, ADJUNTO_SUBIDO, ADJUNTO_ELIMINADO, PASO_COMPLETADO, ETIQUETAS_CAMBIADAS, PROYECTO_CREADO, PROYECTO_EDITADO, MIEMBRO_AGREGADO, MIEMBRO_QUITADO] }
+        detalle: { type: string, maxLength: 525 }
+        creadoEn: { type: integer, format: int64 }

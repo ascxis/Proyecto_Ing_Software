@@ -24,17 +24,22 @@ export function useFocoAtrapado(onClose: () => void) {
     (primero ?? nodo)?.focus();
     function tecla(e: KeyboardEvent) {
       // Un diálogo anidado (p. ej. el formulario dentro del panel) gestiona sus propias teclas.
-      if ((e.target as HTMLElement).closest?.('[role="dialog"],[role="alertdialog"]') !== nodo) return;
+      // Si el foco se perdió (quedó en <body>, p. ej. porque el botón pulsado se desactivó), responde el diálogo superior.
+      const destino = e.target as HTMLElement;
+      const dialogos = document.querySelectorAll('[role="dialog"],[role="alertdialog"]');
+      const suyo = destino === document.body ? dialogos[dialogos.length - 1] === nodo : destino.closest?.('[role="dialog"],[role="alertdialog"]') === nodo;
+      if (!suyo) return;
       if (e.key === 'Escape') { e.stopPropagation(); cerrar.current(); return; }
       if (e.key !== 'Tab' || !nodo) return;
       const lista = Array.from(nodo.querySelectorAll<HTMLElement>(ENFOCABLES)).filter((x) => x.offsetParent !== null);
       if (lista.length === 0) { e.preventDefault(); return; }
+      if (!nodo.contains(document.activeElement)) { e.preventDefault(); (e.shiftKey ? lista[lista.length - 1] : lista[0]).focus(); return; }
       const [a, z] = [lista[0], lista[lista.length - 1]];
       if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
       else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
     }
-    nodo?.addEventListener('keydown', tecla);
-    return () => { nodo?.removeEventListener('keydown', tecla); if (previo && document.contains(previo)) previo.focus(); };
+    document.addEventListener('keydown', tecla);
+    return () => { document.removeEventListener('keydown', tecla); if (previo && document.contains(previo)) previo.focus(); };
   }, []);
   return ref;
 }

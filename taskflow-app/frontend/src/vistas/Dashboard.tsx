@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 import type { Ctx } from '../contexto';
 import { vencimiento } from '../fechas';
-import { IconoAlerta, IconoCarpeta, IconoCheck, IconoGrafico, IconoLista, IconoReloj } from '../icons';
+import { IconoActividad, IconoAlerta, IconoCarpeta, IconoCheck, IconoGrafico, IconoLista, IconoReloj } from '../icons';
 import { navegar } from '../ruta';
 import { ESTADOS, PRIORIDADES, type Tarea } from '../types';
 import { Esqueleto, tarjeta, textoPrioridad, Vacio } from '../ui';
 import { BadgeVencimiento, FechaLimite } from './comunes';
+import { ActividadReciente } from './organizacion';
 
 const Stat = ({ titulo, n, icono, color }: { titulo: string; n: number; icono: ReactNode; color: string }) => (
   <div className={`${tarjeta} p-5 flex flex-col gap-2`}>
@@ -68,7 +69,8 @@ export function Dashboard({ c }: { c: Ctx }) {
               <div className="h-2 bg-gray-100 rounded-full"><div className={`h-2 rounded-full ${p === 'ALTA' ? 'bg-red-500' : p === 'MEDIA' ? 'bg-amber-500' : 'bg-green-500'}`} style={{ width: `${abiertas.length ? (n / abiertas.length) * 100 : 0}%` }} /></div></li>); })}</ul>
         </section>
       </div>
-      <section className={`${tarjeta} p-6`} aria-labelledby="progreso">
+      <div className="grid lg:grid-cols-3 gap-6">
+      <section className={`${tarjeta} p-6 lg:col-span-2`} aria-labelledby="progreso">
         <div className="flex justify-between mb-4"><h3 id="progreso" className="font-bold">Progreso de proyectos</h3><button onClick={() => navegar('proyectos')} className="text-sm text-indigo-700 hover:underline">Ver todos →</button></div>
         {c.proyectos.length === 0 && <Vacio icono={<IconoCarpeta />} titulo="Aún no tienes proyectos" texto="Crea uno desde la sección Proyectos." />}
         {c.proyectos.map((p) => (
@@ -78,6 +80,11 @@ export function Dashboard({ c }: { c: Ctx }) {
           </button>
         ))}
       </section>
+      <section className={`${tarjeta} p-6`} aria-labelledby="actividad-reciente">
+        <h3 id="actividad-reciente" className="font-bold mb-4 inline-flex items-center gap-2"><IconoActividad size={18} />Actividad reciente</h3>
+        <ActividadReciente c={c} />
+      </section>
+      </div>
     </div>
   );
 }

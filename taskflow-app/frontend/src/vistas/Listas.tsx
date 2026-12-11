@@ -4,7 +4,11 @@ import { hoyInicio } from '../fechas';
 import { IconoCronograma, IconoEquipo, IconoLista } from '../icons';
 import { ESTADOS } from '../types';
 import { Avatar, colorPrioridad, Esqueleto, Etiqueta, fmt, tarjeta, textoPrioridad, Vacio } from '../ui';
+import { descargarTexto, tareasACsv } from '../csv';
+import { IconoDescargar } from '../icons';
+import { botonSecundario } from '../ui';
 import { BadgeVencimiento, BarraFiltros, FechaLimite, FILTROS_VACIOS, filtrarTareas, type Filtros } from './comunes';
+import { ChipsEtiquetas, ProgresoPasos } from './organizacion';
 
 /* ---------- Todas las tareas: búsqueda, filtros y orden; tabla en escritorio y tarjetas en celular ---------- */
 export function Tareas({ c }: { c: Ctx }) {
@@ -14,14 +18,15 @@ export function Tareas({ c }: { c: Ctx }) {
   const estado = (e: string) => ESTADOS.find((s) => s.valor === e)!;
   return (
     <div className="space-y-4">
-      <div className={`${tarjeta} p-4`}><BarraFiltros c={c} f={f} setF={setF} total={c.tareas.length} visibles={lista.length} /></div>
+      <div className={`${tarjeta} p-4`}><BarraFiltros c={c} f={f} setF={setF} total={c.tareas.length} visibles={lista.length} />
+        {lista.length > 0 && <button onClick={() => { descargarTexto(`tareas-${new Date().toISOString().slice(0, 10)}.csv`, tareasACsv(c, lista)); c.aviso(`Exportadas ${lista.length} tareas a CSV`); }} className={`${botonSecundario} mt-3 py-1.5 text-sm`}><IconoDescargar size={16} />Exportar CSV</button>}</div>
       {c.tareas.length === 0 ? <div className={tarjeta}><Vacio icono={<IconoLista />} titulo="No hay tareas todavía" texto="Las tareas se crean dentro de un proyecto." /></div>
         : lista.length === 0 ? <div className={tarjeta}><Vacio icono={<IconoLista />} titulo="Ninguna tarea coincide con los filtros" /></div> : (<>
         <div className={`${tarjeta} p-6 overflow-x-auto hidden md:block`}>
           <table className="w-full text-sm"><caption className="sr-only">Tareas de tus proyectos</caption>
             <thead><tr className="text-left text-gray-600 border-b"><th scope="col" className="py-2">Tarea</th><th scope="col">Proyecto</th><th scope="col">Asignado</th><th scope="col">Prioridad</th><th scope="col">Estado</th><th scope="col">Fecha límite</th></tr></thead>
             <tbody>{lista.map((t) => (
-              <tr key={t.id} className="border-b border-gray-50 hover:bg-gray-50"><td className="py-3 pr-3 font-medium max-w-xs"><button onClick={() => c.abrirTarea(t.id)} className="text-left hover:text-indigo-700 hover:underline break-words">{t.titulo}</button></td><td className="pr-3">{proyectoDe(c, t.proyectoId)?.nombre}</td><td className="pr-3">{nombreDe(c, t.asignadoId)}</td>
+              <tr key={t.id} className="border-b border-gray-50 hover:bg-gray-50"><td className="py-3 pr-3 font-medium max-w-xs"><button onClick={() => c.abrirTarea(t.id)} className="text-left hover:text-indigo-700 hover:underline break-words">{t.titulo}</button><div className="flex flex-wrap gap-1 mt-1"><ChipsEtiquetas c={c} t={t} /><ProgresoPasos t={t} /></div></td><td className="pr-3">{proyectoDe(c, t.proyectoId)?.nombre}</td><td className="pr-3">{nombreDe(c, t.asignadoId)}</td>
                 <td><Etiqueta texto={textoPrioridad[t.prioridad]} clase={colorPrioridad[t.prioridad]} /></td><td><span className="inline-flex items-center gap-1.5"><span className={`w-2 h-2 rounded-full ${estado(t.estado).punto}`} aria-hidden="true" />{estado(t.estado).etiqueta}</span></td><td><div className="flex flex-col gap-1 items-start">{t.fechaLimite ? <FechaLimite t={t} /> : '-'}<BadgeVencimiento t={t} /></div></td></tr>))}</tbody></table>
         </div>
         <ul className="md:hidden space-y-3" aria-label="Tareas">{lista.map((t) => (
@@ -29,6 +34,7 @@ export function Tareas({ c }: { c: Ctx }) {
             <div className="flex flex-wrap gap-1.5 mb-1.5"><Etiqueta texto={textoPrioridad[t.prioridad]} clase={colorPrioridad[t.prioridad]} /><Etiqueta texto={estado(t.estado).etiqueta} clase="bg-gray-100 text-gray-800" /><BadgeVencimiento t={t} /></div>
             <button onClick={() => c.abrirTarea(t.id)} className="font-semibold text-left break-words hover:text-indigo-700">{t.titulo}</button>
             <p className="text-xs text-gray-600 mt-1">{proyectoDe(c, t.proyectoId)?.nombre}</p>
+            <div className="flex flex-wrap gap-1 mt-1.5"><ChipsEtiquetas c={c} t={t} /><ProgresoPasos t={t} /></div>
             <div className="flex justify-between text-xs text-gray-700 mt-2 gap-2"><span className="truncate">{nombreDe(c, t.asignadoId)}</span>{t.fechaLimite && <FechaLimite t={t} />}</div>
           </li>))}</ul>
       </>)}
@@ -45,7 +51,7 @@ export function Cronograma({ c }: { c: Ctx }) {
   const hoyMs = hoyInicio();
   const min = Math.min(...ts, hoyMs) - 864e5 * 3, max = Math.max(...ts, hoyMs + 864e5 * 7), rango = max - min || 1;
   const pos = (ms: number) => ((ms - min) / rango) * 100;
-  const color = { PENDIENTE: 'bg-gray-400', EN_PROCESO: 'bg-blue-500', COMPLETADA: 'bg-green-500' } as const;
+  const color = { PENDIENTE: 'bg-amber-600', EN_PROCESO: 'bg-blue-600', COMPLETADA: 'bg-green-600' } as const;
   return (
     <div className={`${tarjeta} p-4 sm:p-6`}>
       <div className="flex flex-wrap justify-between gap-3 mb-5"><div><h3 className="font-bold">Línea de tiempo de tareas</h3><p className="text-xs text-gray-600">Cada barra va de hoy (o de la fecha más antigua) hasta la fecha límite. La línea roja marca hoy.</p></div>

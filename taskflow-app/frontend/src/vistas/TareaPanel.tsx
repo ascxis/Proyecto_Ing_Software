@@ -1,11 +1,12 @@
 import { DragEvent, FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { api, ApiError, type TareaForm } from '../api';
 import { mensajeError, nombreDe, proyectoDe, type Ctx } from '../contexto';
-import { IconoArchivo, IconoCalendario, IconoCarpeta, IconoCerrar, IconoClip, IconoComentario, IconoDescargar, IconoEditar, IconoPapelera, IconoUsuario } from '../icons';
+import { IconoArchivo, IconoCalendario, IconoCarpeta, IconoCerrar, IconoClip, IconoComentario, IconoDescargar, IconoEditar, IconoEtiqueta, IconoPapelera, IconoUsuario } from '../icons';
 import { navegar } from '../ruta';
 import { ESTADOS, EXTENSIONES_ADJUNTO, MAX_ADJUNTO, type Adjunto, type Comentario, type Estado } from '../types';
 import { Avatar, boton, botonSecundario, colorPrioridad, Etiqueta, fmtFechaHora, fmtTamano, textoPrioridad, useFocoAtrapado } from '../ui';
 import { BadgeVencimiento, FechaLimite, FormTarea } from './comunes';
+import { Checklist, ChipsEtiquetas, HistorialTarea, SelectorEtiquetas } from './organizacion';
 
 /** Panel lateral con el detalle de una tarea: datos, edición, comentarios y adjuntos. Se abre con ?tarea=<id> en la URL. */
 export function TareaPanel({ c, id, onClose }: { c: Ctx; id: string; onClose: () => void }) {
@@ -13,6 +14,8 @@ export function TareaPanel({ c, id, onClose }: { c: Ctx; id: string; onClose: ()
   const ref = useFocoAtrapado(onClose); const idTitulo = useId();
   // Versión de la tarea al abrir el formulario: se envía con el borrador para que una recarga intermedia no oculte un conflicto.
   const [editando, setEditando] = useState<number | null>(null);
+  const [etiquetando, setEtiquetando] = useState(false);
+  const [cambios, setCambios] = useState(0);   // comentarios/adjuntos: el historial se vuelve a pedir
   if (!t) {
     return (
       <div className="fixed inset-0 z-40 bg-black/30 flex justify-end" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -55,6 +58,7 @@ export function TareaPanel({ c, id, onClose }: { c: Ctx; id: string; onClose: ()
           <div>
             <div className="flex flex-wrap gap-1.5 mb-2"><Etiqueta texto={textoPrioridad[t.prioridad]} clase={colorPrioridad[t.prioridad]} /><Etiqueta texto={ESTADOS.find((e) => e.valor === t.estado)!.etiqueta} clase="bg-gray-100 text-gray-800" /><BadgeVencimiento t={t} /></div>
             <h2 id={idTitulo} className="text-xl font-bold break-words">{t.titulo}</h2>
+            <div className="flex flex-wrap items-center gap-1.5 mt-2"><ChipsEtiquetas c={c} t={t} />{esCreador && <button onClick={() => setEtiquetando(true)} className="inline-flex items-center gap-1 text-xs text-gray-600 hover:text-indigo-700 border border-dashed border-gray-300 rounded-full px-2 py-0.5"><IconoEtiqueta size={13} />{(t.etiquetasIds ?? []).length ? 'Cambiar etiquetas' : 'Añadir etiquetas'}</button>}</div>
           </div>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
             <dt className="text-gray-600 inline-flex items-center gap-1.5"><IconoCarpeta size={15} />Proyecto</dt><dd><button className="text-indigo-700 hover:underline text-left" onClick={() => navegar(`proyectos/${t.proyectoId}`)}>{p?.nombre}</button></dd>
@@ -65,10 +69,13 @@ export function TareaPanel({ c, id, onClose }: { c: Ctx; id: string; onClose: ()
             <select id="panel-estado" value={t.estado} disabled={!esAsignado} onChange={(e) => cambiarEstado(e.target.value as Estado)} className="mt-1 w-full border border-gray-200 rounded-xl px-3 py-2 text-sm disabled:bg-gray-50 disabled:text-gray-500">{ESTADOS.map((e) => <option key={e.valor} value={e.valor}>{e.etiqueta}</option>)}</select>
             {!esAsignado && <p className="text-xs text-gray-600 mt-1">Solo la persona asignada puede cambiar el estado.</p>}</div>
           <div><h3 className="text-sm font-semibold mb-1">Descripción</h3><p className="text-sm text-gray-700 whitespace-pre-wrap break-words">{t.descripcion || <span className="text-gray-500">Sin descripción.</span>}</p></div>
-          <Adjuntos c={c} tareaId={t.id} esCreador={esCreador} />
-          <Comentarios c={c} tareaId={t.id} />
+          <Checklist c={c} t={t} puedeEditar={esCreador || esAsignado} />
+          <Adjuntos c={c} tareaId={t.id} esCreador={esCreador} onCambio={() => setCambios((n) => n + 1)} />
+          <Comentarios c={c} tareaId={t.id} onCambio={() => setCambios((n) => n + 1)} />
+          <HistorialTarea t={t} refresco={cambios} />
         </div>
       </div>
+      {etiquetando && p && <SelectorEtiquetas c={c} t={t} proyecto={p} onClose={() => setEtiquetando(false)} />}
       {editando !== null && p && <FormTarea titulo="Editar tarea" accion="Guardar cambios" miembros={p.miembros} aviso={c.aviso} onClose={() => setEditando(null)} onGuardar={guardar}
         inicial={{ titulo: t.titulo, descripcion: t.descripcion, prioridad: t.prioridad, fechaLimite: t.fechaLimite || '', asignadoId: t.asignadoId }} />}
     </div>
@@ -82,14 +89,14 @@ function useCarga<T>(cargar: () => Promise<T[]>, deps: unknown[]) {
   return { lista, error, recargar };
 }
 
-function Comentarios({ c, tareaId }: { c: Ctx; tareaId: string }) {
+function Comentarios({ c, tareaId, onCambio }: { c: Ctx; tareaId: string; onCambio?: () => void }) {
   const { lista, error, recargar } = useCarga<Comentario>(() => api.comentarios(tareaId), [tareaId]);
   const [texto, setTexto] = useState(''); const [enviando, setEnviando] = useState(false);
   async function enviar(e: FormEvent) {
     e.preventDefault(); const limpio = texto.trim(); if (!limpio || enviando) return;
     if (limpio.length > 2000) { c.aviso('El comentario admite como máximo 2000 caracteres', true); return; }
     setEnviando(true);
-    try { await api.comentar(tareaId, limpio); setTexto(''); await recargar(); } catch (err) { c.aviso(mensajeError(err), true); } finally { setEnviando(false); }
+    try { await api.comentar(tareaId, limpio); setTexto(''); await recargar(); onCambio?.(); } catch (err) { c.aviso(mensajeError(err), true); } finally { setEnviando(false); }
   }
   async function eliminar(co: Comentario) {
     if (!(await c.confirmar({ titulo: 'Eliminar comentario', mensaje: 'El comentario se eliminará para todos.', accion: 'Eliminar' }))) return;
@@ -115,7 +122,7 @@ function Comentarios({ c, tareaId }: { c: Ctx; tareaId: string }) {
   );
 }
 
-function Adjuntos({ c, tareaId, esCreador }: { c: Ctx; tareaId: string; esCreador: boolean }) {
+function Adjuntos({ c, tareaId, esCreador, onCambio }: { c: Ctx; tareaId: string; esCreador: boolean; onCambio?: () => void }) {
   const { lista, error, recargar } = useCarga<Adjunto>(() => api.adjuntos(tareaId), [tareaId]);
   const [subiendo, setSubiendo] = useState(false); const [arrastrando, setArrastrando] = useState(false);
   const [vista, setVista] = useState<{ url: string; nombre: string } | null>(null);
@@ -130,7 +137,7 @@ function Adjuntos({ c, tareaId, esCreador }: { c: Ctx; tareaId: string; esCreado
       try { await api.subirAdjunto(tareaId, a); c.aviso(`«${a.name}» adjuntado`); } catch (err) { c.aviso(mensajeError(err), true); } finally { setSubiendo(false); }
     }
     if (input.current) input.current.value = '';
-    await recargar();
+    await recargar(); onCambio?.();
   }
   async function descargar(a: Adjunto, ver = false) {
     try {
@@ -144,7 +151,7 @@ function Adjuntos({ c, tareaId, esCreador }: { c: Ctx; tareaId: string; esCreado
   }
   async function eliminar(a: Adjunto) {
     if (!(await c.confirmar({ titulo: 'Eliminar adjunto', mensaje: <>Se eliminará «{a.nombre}». Esta acción no se puede deshacer.</>, accion: 'Eliminar' }))) return;
-    try { await api.eliminarAdjunto(a.id); await recargar(); c.aviso('Adjunto eliminado'); } catch (err) { c.aviso(mensajeError(err), true); }
+    try { await api.eliminarAdjunto(a.id); await recargar(); onCambio?.(); c.aviso('Adjunto eliminado'); } catch (err) { c.aviso(mensajeError(err), true); }
   }
   const soltar = (e: DragEvent) => { e.preventDefault(); setArrastrando(false); if (e.dataTransfer.files.length) subir(e.dataTransfer.files); };
   return (

@@ -52,8 +52,8 @@ export function FormTarea({ titulo, inicial, miembros, accion, onClose, onGuarda
 }
 
 /* ---------- Búsqueda, filtros y orden ---------- */
-export interface Filtros { texto: string; estado: '' | Estado; prioridad: '' | Prioridad; proyecto: string; asignado: string; vencimiento: '' | 'vencidas' | 'proximas'; orden: 'fecha' | 'prioridad' | 'titulo' | 'estado' }
-export const FILTROS_VACIOS: Filtros = { texto: '', estado: '', prioridad: '', proyecto: '', asignado: '', vencimiento: '', orden: 'fecha' };
+export interface Filtros { texto: string; estado: '' | Estado; prioridad: '' | Prioridad; proyecto: string; asignado: string; vencimiento: '' | 'vencidas' | 'proximas'; etiqueta: string; orden: 'fecha' | 'prioridad' | 'titulo' | 'estado' }
+export const FILTROS_VACIOS: Filtros = { texto: '', estado: '', prioridad: '', proyecto: '', asignado: '', vencimiento: '', etiqueta: '', orden: 'fecha' };
 const pesoPrioridad = { ALTA: 0, MEDIA: 1, BAJA: 2 } as const;
 const pesoEstado = { PENDIENTE: 0, EN_PROCESO: 1, COMPLETADA: 2 } as const;
 const normal = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -65,6 +65,7 @@ export function filtrarTareas(lista: Tarea[], f: Filtros, yoId: string): Tarea[]
     if (f.estado && t.estado !== f.estado) return false;
     if (f.prioridad && t.prioridad !== f.prioridad) return false;
     if (f.proyecto && t.proyectoId !== f.proyecto) return false;
+    if (f.etiqueta && !(t.etiquetasIds ?? []).includes(f.etiqueta)) return false;
     if (f.asignado === 'yo' && t.asignadoId !== yoId) return false;
     if (f.asignado === 'nadie' && t.asignadoId) return false;
     if (f.asignado && !['yo', 'nadie'].includes(f.asignado) && t.asignadoId !== f.asignado) return false;
@@ -80,7 +81,9 @@ export function filtrarTareas(lista: Tarea[], f: Filtros, yoId: string): Tarea[]
   });
 }
 
-export function BarraFiltros({ c, f, setF, conProyecto = true, conEstado = true, total, visibles }: { c: Ctx; f: Filtros; setF: (f: Filtros) => void; conProyecto?: boolean; conEstado?: boolean; total: number; visibles: number }) {
+export function BarraFiltros({ c, f, setF, conProyecto = true, conEstado = true, total, visibles, proyectoId }: { c: Ctx; f: Filtros; setF: (f: Filtros) => void; conProyecto?: boolean; conEstado?: boolean; total: number; visibles: number; proyectoId?: string }) {
+  // Etiquetas disponibles: las del proyecto actual (tablero) o las de todos los proyectos, con su nombre delante.
+  const etiquetas = c.proyectos.filter((p) => !proyectoId || p.id === proyectoId).flatMap((p) => (p.etiquetas ?? []).map((e) => ({ id: e.id, texto: proyectoId ? e.nombre : `${p.nombre} · ${e.nombre}` })));
   const activos = Object.entries(f).filter(([k, v]) => k !== 'orden' && k !== 'texto' && v).length;
   const [abiertos, setAbiertos] = useState(false);
   return (
@@ -93,6 +96,7 @@ export function BarraFiltros({ c, f, setF, conProyecto = true, conEstado = true,
       <select aria-label="Filtrar por prioridad" className={campoChico} value={f.prioridad} onChange={(e) => setF({ ...f, prioridad: e.target.value as Filtros['prioridad'] })}><option value="">Toda prioridad</option>{PRIORIDADES.map((p) => <option key={p} value={p}>{textoPrioridad[p]}</option>)}</select>
       {conProyecto && <select aria-label="Filtrar por proyecto" className={campoChico} value={f.proyecto} onChange={(e) => setF({ ...f, proyecto: e.target.value })}><option value="">Todos los proyectos</option>{c.proyectos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select>}
       <select aria-label="Filtrar por asignado" className={campoChico} value={f.asignado} onChange={(e) => setF({ ...f, asignado: e.target.value })}><option value="">Cualquier persona</option><option value="yo">Asignadas a mí</option><option value="nadie">Sin asignar</option>{c.usuarios.filter((u) => u.id !== c.yo.id).map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}</select>
+      {etiquetas.length > 0 && <select aria-label="Filtrar por etiqueta" className={campoChico} value={f.etiqueta} onChange={(e) => setF({ ...f, etiqueta: e.target.value })}><option value="">Cualquier etiqueta</option>{etiquetas.map((e) => <option key={e.id} value={e.id}>{e.texto}</option>)}</select>}
       <select aria-label="Filtrar por vencimiento" className={campoChico} value={f.vencimiento} onChange={(e) => setF({ ...f, vencimiento: e.target.value as Filtros['vencimiento'] })}><option value="">Cualquier fecha</option><option value="vencidas">Vencidas</option><option value="proximas">Vencen en 3 días</option></select>
       <select aria-label="Ordenar por" className={campoChico} value={f.orden} onChange={(e) => setF({ ...f, orden: e.target.value as Filtros['orden'] })}><option value="fecha">Ordenar: fecha límite</option><option value="prioridad">Ordenar: prioridad</option><option value="estado">Ordenar: estado</option><option value="titulo">Ordenar: título</option></select>
       {activos > 0 && <button type="button" onClick={() => setF({ ...FILTROS_VACIOS, texto: f.texto, orden: f.orden })} className="text-sm text-indigo-700 hover:underline px-2">Limpiar filtros</button>}
