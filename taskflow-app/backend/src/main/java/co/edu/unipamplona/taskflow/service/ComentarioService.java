@@ -16,13 +16,15 @@ public class ComentarioService {
     private final TareaService tareas;
     private final UsuarioRepository usuarios;
     private final NotificacionService notificaciones;
+    private final ActividadService actividad;
 
     public ComentarioService(ComentarioRepository comentarios, TareaService tareas, UsuarioRepository usuarios,
-                             NotificacionService notificaciones) {
+                             NotificacionService notificaciones, ActividadService actividad) {
         this.comentarios = comentarios;
         this.tareas = tareas;
         this.usuarios = usuarios;
         this.notificaciones = notificaciones;
+        this.actividad = actividad;
     }
 
     @Transactional(readOnly = true)
@@ -46,6 +48,7 @@ public class ComentarioService {
         Usuario asignado = tarea.getAsignado();
         Usuario creador = tarea.getProyecto().getCreador();
         String mensaje = autor.getNombre() + " comentó en \"" + tarea.getTitulo() + "\"";
+        actividad.registrar(tarea.getProyecto(), tareaId, autor, Actividad.Tipo.COMENTARIO, mensaje + ": " + limpio);
         if (!creador.getId().equals(uid)) notificaciones.crear(creador, mensaje);
         if (asignado != null && !asignado.getId().equals(uid) && !asignado.getId().equals(creador.getId()))
             notificaciones.crear(asignado, mensaje);

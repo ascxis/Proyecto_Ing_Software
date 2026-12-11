@@ -26,15 +26,17 @@ public class AdjuntoService {
     private final UsuarioRepository usuarios;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaccion;
+    private final ActividadService actividad;
 
     public AdjuntoService(AdjuntoRepository adjuntos, AdjuntoDatosRepository datos, TareaService tareas,
-                          UsuarioRepository usuarios, JdbcTemplate jdbc, PlatformTransactionManager gestor) {
+                          UsuarioRepository usuarios, JdbcTemplate jdbc, PlatformTransactionManager gestor, ActividadService actividad) {
         this.adjuntos = adjuntos;
         this.datos = datos;
         this.tareas = tareas;
         this.usuarios = usuarios;
         this.jdbc = jdbc;
         this.transaccion = new TransactionTemplate(gestor);
+        this.actividad = actividad;
     }
 
     @Transactional(readOnly = true)
@@ -64,6 +66,9 @@ public class AdjuntoService {
 
             Adjunto adjunto = adjuntos.save(new Adjunto(tarea, usuarios.getReferenceById(uid), nombre, tipo, contenido.length));
             datos.save(new AdjuntoDatos(adjunto, contenido));
+            Usuario autor = adjunto.getSubidoPor();
+            actividad.registrar(tarea.getProyecto(), tareaId, autor, Actividad.Tipo.ADJUNTO_SUBIDO,
+                    autor.getNombre() + " subió \"" + nombre + "\" a \"" + tarea.getTitulo() + "\"");
             return Mapeo.adjunto(adjunto);
         });
     }
@@ -117,6 +122,10 @@ public class AdjuntoService {
         Adjunto adjunto = cargar(uid, adjuntoId);
         if (!adjunto.getSubidoPor().getId().equals(uid) && !adjunto.getTarea().getProyecto().getCreador().getId().equals(uid))
             throw new ReglaNegocioException(PROHIBIDO, "Solo quien subió el adjunto o el creador del proyecto puede eliminarlo");
+        Usuario autor = usuarios.getReferenceById(uid);
+        Tarea tarea = adjunto.getTarea();
+        actividad.registrar(tarea.getProyecto(), tarea.getId(), autor, Actividad.Tipo.ADJUNTO_ELIMINADO,
+                autor.getNombre() + " eliminó el adjunto \"" + adjunto.getNombre() + "\" de \"" + tarea.getTitulo() + "\"");
         adjuntos.delete(adjunto);
     }
 
