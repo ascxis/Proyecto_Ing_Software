@@ -51,7 +51,7 @@ function seed() {
   ];
   db.actividades = [
     { id: 'a1', proyectoId: 'p1', tareaId: 't1', autorId: 'u3', autorNombre: 'Juan Miguel Beltrán', tipo: 'ESTADO_CAMBIADO', detalle: 'Juan Miguel Beltrán cambió "Diseñar interfaz de login" a completada', creadoEn: Date.now() - 10 * DIA_MS },
-    { id: 'a2', proyectoId: 'p1', tareaId: 't2', autorId: 'u1', autorNombre: 'Administrador', tipo: 'TAREA_CREADA', detalle: 'Administrador creó "Implementar base de datos"', creadoEn: Date.now() - 20 * DIA_MS },
+    { id: 'a2', proyectoId: 'p1', tareaId: 't2', autorId: 'u1', autorNombre: 'Administrador', tipo: 'TAREA_CREADA', detalle: 'Administrador creó la tarea "Implementar base de datos"', creadoEn: Date.now() - 20 * DIA_MS },
   ];
 }
 seed();
@@ -205,7 +205,7 @@ async function api(req, res, url) {
       if (b.asignadoId && !esMiembro(pr, b.asignadoId)) return err(res, 400, 'Solo se puede asignar a un miembro del proyecto (RN-01)');
       const t = { id: nid('t'), proyectoId: pr.id, titulo: b.titulo, descripcion: b.descripcion || '', prioridad: b.prioridad || 'MEDIA', estado: 'PENDIENTE', asignadoId: b.asignadoId || null, fechaLimite: b.fechaLimite || '', creadaEn: Date.now(), version: 0 };
       t.completadaEn = null; t.etiquetasIds = [];
-      db.tareas.push(t); actividad(pr, t.id, me, 'TAREA_CREADA', `${me.nombre} creó "${t.titulo}"`);
+      db.tareas.push(t); actividad(pr, t.id, me, 'TAREA_CREADA', `${me.nombre} creó la tarea "${t.titulo}"`);
       if (t.asignadoId) notificar(t.asignadoId, `Se te asignó la tarea "${t.titulo}" en ${pr.nombre}`);
       return send(res, 201, tdto(t));
     }
@@ -220,12 +220,12 @@ async function api(req, res, url) {
     if (seg[3] === 'miembros' && m === 'POST') {
       if (!esCreador) return err(res, 403, 'Solo el creador gestiona miembros'); const b = await body(req);
       if (!db.usuarios.some((u) => u.id === b.usuarioId)) return err(res, 404, 'Usuario no encontrado');
-      if (!esMiembro(pr, b.usuarioId)) { pr.miembros.push({ usuarioId: b.usuarioId, rol: 'MIEMBRO' }); actividad(pr, null, me, 'MIEMBRO_AGREGADO', `${me.nombre} agregó a ${db.usuarios.find((u) => u.id === b.usuarioId).nombre}`); notificar(b.usuarioId, `Fuiste añadido al proyecto ${pr.nombre}`); }
+      if (!esMiembro(pr, b.usuarioId)) { pr.miembros.push({ usuarioId: b.usuarioId, rol: 'MIEMBRO' }); actividad(pr, null, me, 'MIEMBRO_AGREGADO', `${me.nombre} añadió a ${db.usuarios.find((u) => u.id === b.usuarioId).nombre} al proyecto "${pr.nombre}"`); notificar(b.usuarioId, `Fuiste añadido al proyecto ${pr.nombre}`); }
       return send(res, 200, vista(pr));
     }
     if (seg[3] === 'miembros' && seg[4] && m === 'DELETE') {
       if (!esCreador) return err(res, 403, 'Solo el creador gestiona miembros'); if (seg[4] === pr.creadorId) return err(res, 400, 'No se puede quitar al creador (RN-06)');
-      if (esMiembro(pr, seg[4])) actividad(pr, null, me, 'MIEMBRO_QUITADO', `${me.nombre} quitó a ${db.usuarios.find((u) => u.id === seg[4])?.nombre ?? 'un miembro'}`);
+      if (esMiembro(pr, seg[4])) actividad(pr, null, me, 'MIEMBRO_QUITADO', `${me.nombre} quitó a ${db.usuarios.find((u) => u.id === seg[4])?.nombre ?? 'un miembro'} del proyecto "${pr.nombre}"`);
       pr.miembros = pr.miembros.filter((x) => x.usuarioId !== seg[4]); db.tareas.forEach((t) => { if (t.proyectoId === pr.id && t.asignadoId === seg[4]) { t.asignadoId = null; t.version++; } });
       return send(res, 200, vista(pr));
     }
@@ -253,11 +253,11 @@ async function api(req, res, url) {
       if (b.asignadoId && !esMiembro(pr, b.asignadoId)) return err(res, 400, 'Solo se puede asignar a un miembro del proyecto (RN-01)');
       const antes = t.asignadoId, previo = JSON.stringify(t);
       Object.assign(t, { titulo: b.titulo ?? t.titulo, descripcion: b.descripcion ?? t.descripcion, prioridad: b.prioridad ?? t.prioridad, fechaLimite: b.fechaLimite ?? t.fechaLimite, asignadoId: b.asignadoId === undefined ? t.asignadoId : (b.asignadoId || null) });
-      if (JSON.stringify(t) !== previo) { t.version++; actividad(pr, t.id, me, 'TAREA_EDITADA', `${me.nombre} editó "${t.titulo}"`); }   // Hibernate solo sube la versión si algo cambió
+      if (JSON.stringify(t) !== previo) { t.version++; actividad(pr, t.id, me, 'TAREA_EDITADA', `${me.nombre} editó la tarea "${t.titulo}"`); }   // Hibernate solo sube la versión si algo cambió
       if (t.asignadoId && t.asignadoId !== antes) notificar(t.asignadoId, `Se te asignó la tarea "${t.titulo}" en ${pr.nombre}`);
       return send(res, 200, tdto(t));
     }
-    if (seg.length === 3 && m === 'DELETE') { if (pr.creadorId !== me.id) return err(res, 403, 'Solo el creador del proyecto puede eliminar tareas'); db.tareas = db.tareas.filter((x) => x !== t); db.comentarios = db.comentarios.filter((c) => c.tareaId !== t.id); db.adjuntos = db.adjuntos.filter((a) => a.tareaId !== t.id); db.pasos = db.pasos.filter((k) => k.tareaId !== t.id); actividad(pr, t.id, me, 'TAREA_ELIMINADA', `${me.nombre} eliminó "${t.titulo}"`); return send(res, 204); }
+    if (seg.length === 3 && m === 'DELETE') { if (pr.creadorId !== me.id) return err(res, 403, 'Solo el creador del proyecto puede eliminar tareas'); db.tareas = db.tareas.filter((x) => x !== t); db.comentarios = db.comentarios.filter((c) => c.tareaId !== t.id); db.adjuntos = db.adjuntos.filter((a) => a.tareaId !== t.id); db.pasos = db.pasos.filter((k) => k.tareaId !== t.id); actividad(pr, t.id, me, 'TAREA_ELIMINADA', `${me.nombre} eliminó la tarea "${t.titulo}"`); return send(res, 204); }
     if (seg[3] === 'checklist' && m === 'GET') return send(res, 200, db.pasos.filter((k) => k.tareaId === t.id).sort((a, b) => a.orden - b.orden));
     if (seg[3] === 'checklist' && m === 'POST') {
       if (pr.creadorId !== me.id && t.asignadoId !== me.id) return err(res, 403, 'Solo el creador del proyecto o la persona asignada modifican el checklist');
@@ -291,7 +291,7 @@ async function api(req, res, url) {
       const nombre = f.nombre.split(/[\\/]/).pop().trim() || 'archivo';
       if (db.adjuntos.reduce((s, x) => s + x.tamano, 0) + f.contenido.length > MAX_ALMACENAMIENTO) return err(res, 409, 'Se alcanzó el límite de almacenamiento de adjuntos (100 MB)');
       const a = { id: nid('a'), tareaId: t.id, nombre, tipo, tamano: f.contenido.length, subidoPorId: me.id, subidoPorNombre: me.nombre, creadoEn: Date.now(), contenido: f.contenido };
-      db.adjuntos.push(a); actividad(pr, t.id, me, 'ADJUNTO_SUBIDO', `${me.nombre} adjuntó "${nombre}" a "${t.titulo}"`); const { contenido, ...meta } = a; return send(res, 201, meta);
+      db.adjuntos.push(a); actividad(pr, t.id, me, 'ADJUNTO_SUBIDO', `${me.nombre} subió "${nombre}" a "${t.titulo}"`); const { contenido, ...meta } = a; return send(res, 201, meta);
     }
   }
   if (seg[1] === 'checklist' && seg[2]) {
@@ -325,7 +325,7 @@ async function api(req, res, url) {
     const a = db.adjuntos.find((x) => x.id === seg[2]); const t = a && db.tareas.find((x) => x.id === a.tareaId); const pr = t && db.proyectos.find((x) => x.id === t.proyectoId);
     if (!a || !pr || !esMiembro(pr, me.id)) return err(res, 404, 'Adjunto no encontrado');
     if (seg[3] === 'contenido' && m === 'GET') { res.writeHead(200, { 'Content-Type': a.tipo, 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(a.nombre)}`, 'X-Content-Type-Options': 'nosniff' }); return res.end(a.contenido); }
-    if (seg.length === 3 && m === 'DELETE') { if (a.subidoPorId !== me.id && pr.creadorId !== me.id) return err(res, 403, 'Solo quien lo subió o el creador del proyecto puede eliminarlo'); db.adjuntos = db.adjuntos.filter((x) => x !== a); actividad(pr, t.id, me, 'ADJUNTO_ELIMINADO', `${me.nombre} eliminó el adjunto "${a.nombre}"`); return send(res, 204); }
+    if (seg.length === 3 && m === 'DELETE') { if (a.subidoPorId !== me.id && pr.creadorId !== me.id) return err(res, 403, 'Solo quien lo subió o el creador del proyecto puede eliminarlo'); db.adjuntos = db.adjuntos.filter((x) => x !== a); actividad(pr, t.id, me, 'ADJUNTO_ELIMINADO', `${me.nombre} eliminó el adjunto "${a.nombre}" de "${t.titulo}"`); return send(res, 204); }
   }
   if (p === '/api/notificaciones/leer-todas' && m === 'POST') { db.notifs.forEach((n) => { if (n.destinatarioId === me.id) n.leida = true; }); return send(res, 204); }
   if (p === '/api/notificaciones' && m === 'GET') return send(res, 200, db.notifs.filter((n) => n.destinatarioId === me.id).slice(0, 20));
