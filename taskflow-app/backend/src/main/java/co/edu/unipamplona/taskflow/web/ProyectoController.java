@@ -36,6 +36,11 @@ public class ProyectoController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void eliminar(Authentication a, @PathVariable String id) { proyectos.eliminar(Actual.id(a), num(id)); }
 
+    @GetMapping("/{id}/tareas")
+    public List<TareaDto> listarTareas(Authentication a, @PathVariable String id) {
+        return tareas.deProyecto(Actual.id(a), num(id));
+    }
+
     @PostMapping("/{id}/tareas")
     @ResponseStatus(HttpStatus.CREATED)
     public TareaDto crearTarea(Authentication a, @PathVariable String id, @RequestBody TareaReq r) { return tareas.crear(Actual.id(a), num(id), r); }

@@ -30,6 +30,8 @@ public class Tarea {
     private LocalDate fechaLimite;
     @Column(name = "creada_en", nullable = false)
     private Instant creadaEn = Instant.now();
+    @Column(name = "completada_en")
+    private Instant completadaEn;
     /** Control optimista de concurrencia: dos escrituras sobre la misma versión no pueden coexistir. */
     @Version
     private Long version;
@@ -47,9 +49,15 @@ public class Tarea {
     public Estado getEstado() { return estado; }
     public Usuario getAsignado() { return asignado; }
     public LocalDate getFechaLimite() { return fechaLimite; }
+    public Instant getCreadaEn() { return creadaEn; }
+    public Instant getCompletadaEn() { return completadaEn; }
     public Long getVersion() { return version == null ? 0L : version; }
     /** Único punto de cambio del estado (SW III, guía 08): reemplaza al setter público; el estado nunca queda nulo. */
-    public void cambiarEstado(Estado nuevo) { this.estado = Objects.requireNonNull(nuevo, "estado"); }
+    public void cambiarEstado(Estado nuevo) {
+        Objects.requireNonNull(nuevo, "estado");
+        if (estado != nuevo) completadaEn = nuevo == Estado.COMPLETADA ? Instant.now() : null;
+        this.estado = nuevo;
+    }
     public void setAsignado(Usuario asignado) { this.asignado = asignado; }
     public void actualizar(String titulo, String descripcion, Prioridad prioridad, LocalDate fechaLimite) {
         if (titulo != null) this.titulo = new Titulo(titulo).valor();   // N6 y frontera de 255 caracteres
