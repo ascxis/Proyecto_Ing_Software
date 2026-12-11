@@ -18,6 +18,16 @@ final class Mapeo {
                 t.getFechaLimite() == null ? "" : t.getFechaLimite().toString(), t.getVersion());
     }
 
+    static ComentarioDto comentario(Comentario c) {
+        return new ComentarioDto(String.valueOf(c.getId()), String.valueOf(c.getTarea().getId()),
+                String.valueOf(c.getAutor().getId()), c.getAutor().getNombre(), c.getTexto(), c.getCreadoEn().toEpochMilli());
+    }
+
+    static AdjuntoDto adjunto(Adjunto a) {
+        return new AdjuntoDto(String.valueOf(a.getId()), String.valueOf(a.getTarea().getId()), a.getNombre(), a.getTipo(),
+                a.getTamano(), String.valueOf(a.getSubidoPor().getId()), a.getSubidoPor().getNombre(), a.getCreadoEn().toEpochMilli());
+    }
+
     static NotificacionDto notificacion(Notificacion n) {
         return new NotificacionDto(String.valueOf(n.getId()), n.getMensaje(), n.getFecha().toEpochMilli(), n.isLeida());
     }

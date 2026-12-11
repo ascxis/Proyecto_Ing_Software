@@ -13,7 +13,7 @@ public class TareaController {
     private final TareaService tareas;
     public TareaController(TareaService tareas) { this.tareas = tareas; }
 
-    private static Long num(String s) {
+    static Long num(String s) {
         try { return Long.valueOf(s); } catch (NumberFormatException e) { throw new ApiException(HttpStatus.NOT_FOUND, "No encontrado"); }
     }
 

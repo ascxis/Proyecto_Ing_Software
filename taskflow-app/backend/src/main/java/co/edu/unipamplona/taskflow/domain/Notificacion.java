@@ -12,7 +12,7 @@ public class Notificacion {
     @ManyToOne(optional = false)
     @JoinColumn(name = "destinatario_id")
     private Usuario destinatario;
-    @Column(nullable = false, length = 500)
+    @Column(nullable = false, length = 525)
     private String mensaje;
     @Column(nullable = false)
     private Instant fecha = Instant.now();
