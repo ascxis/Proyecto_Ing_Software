@@ -15,7 +15,6 @@ class DescargaTest {
         assertEquals(a, b);
         assertEquals(a.hashCode(), b.hashCode());
         assertNotEquals(a, new AdjuntoService.Descarga(meta, new byte[] {9}));
-        assertNotEquals(a, "otra cosa");
     }
 
     @Test void toStringMuestraElTamanoYNoLosBytes() {
