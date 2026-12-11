@@ -34,6 +34,7 @@ public class ApiExceptionHandler {
             case PROHIBIDO -> HttpStatus.FORBIDDEN;
             case CONFLICTO -> HttpStatus.CONFLICT;
             case NO_AUTENTICADO -> HttpStatus.UNAUTHORIZED;
+            case DEMASIADOS_INTENTOS -> HttpStatus.TOO_MANY_REQUESTS;
         };
         return ResponseEntity.status(status).body(Map.of("error", e.getMessage()));
     }

@@ -22,6 +22,10 @@ public class NotificacionService {
         return repo.findTop20ByDestinatarioIdOrderByFechaDescIdDesc(uid).stream().map(Mapeo::notificacion).toList();
     }
 
+    /** Marca como leídas todas las notificaciones del usuario (no solo las 20 que muestra el menú). */
+    @Transactional
+    public void leerTodas(Long uid) { repo.findByDestinatarioIdAndLeidaFalse(uid).forEach(Notificacion::marcarLeida); }
+
     @Transactional
     public NotificacionDto leer(Long uid, Long id) {
         Notificacion n = repo.findById(id).filter(x -> x.getDestinatario().getId().equals(uid))

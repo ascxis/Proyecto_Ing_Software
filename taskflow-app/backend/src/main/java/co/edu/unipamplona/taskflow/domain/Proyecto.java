@@ -33,6 +33,9 @@ public class Proyecto {
     public Usuario getCreador() { return creador; }
     public List<MiembroProyecto> getMiembros() { return miembros; }
 
+    public void actualizar(String nombre, String descripcion, LocalDate fechaLimite) {
+        this.nombre = nombre; this.descripcion = descripcion; this.fechaLimite = fechaLimite;
+    }
     public void agregarMiembro(Usuario u, RolProyecto rol) { miembros.add(new MiembroProyecto(this, u, rol)); }
     /** RN-01 para la fábrica de tareas: compara por identidad o por id (sirve también con objetos aún no guardados). */
     public boolean incluye(Usuario u) {

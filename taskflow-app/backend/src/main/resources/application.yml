@@ -45,4 +45,4 @@ taskflow:
   jwt:
     secret: ${JWT_SECRET}
     ttl-hours: 24
-  seed: ${SEED:true}
+  seed: ${SEED:false}                # cuentas de demostración solo si se pide explícitamente (SEED=true)
