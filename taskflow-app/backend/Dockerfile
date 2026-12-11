@@ -10,7 +10,8 @@ RUN mvn -q -B package -DskipTests
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 COPY --from=build /app/target/taskflow-1.0.0.jar app.jar
-RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app -H app
+# Parches de seguridad de Alpine publicados después de la imagen base (Trivy falla con ALTA o CRÍTICA).
+RUN apk upgrade --no-cache && addgroup -S -g 10001 app && adduser -S -u 10001 -G app -H app
 USER app
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
