@@ -1,17 +1,22 @@
 import { FormEvent, useState } from 'react';
 import { api, type TareaForm } from '../api';
 import { mensajeError, nombreDe, type Ctx } from '../contexto';
-import { IconoCalendario, IconoCerrar, IconoCheck, IconoEditar, IconoGrafico, IconoMas, IconoPapelera, IconoVolver } from '../icons';
+import { IconoActividad, IconoCalendario, IconoCerrar, IconoCheck, IconoEditar, IconoEtiqueta, IconoGrafico, IconoMas, IconoPapelera, IconoVolver } from '../icons';
 import { navegar } from '../ruta';
 import { ESTADOS, type Estado, type Tarea } from '../types';
 import { Avatar, boton, botonSecundario, campo, Etiqueta, fmt, Modal, tarjeta, colorPrioridad, textoPrioridad } from '../ui';
 import { BadgeVencimiento, BarraFiltros, FechaLimite, FILTROS_VACIOS, filtrarTareas, FormTarea, type Filtros } from './comunes';
+import { ActividadProyecto, ChipsEtiquetas, GestorEtiquetas, ProgresoPasos } from './organizacion';
 
 export function Detalle({ c, id }: { c: Ctx; id: string }) {
   const p = c.proyectos.find((x) => x.id === id);
   const [nueva, setNueva] = useState(false);
   const [editando, setEditando] = useState(false);
+  const [gestionEtiquetas, setGestionEtiquetas] = useState(false);
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_VACIOS);
+  // Arrastrar y soltar: solo las tareas asignadas a uno mismo (RN-02). El selector de estado sigue como alternativa de teclado.
+  const [arrastrada, setArrastrada] = useState<Tarea | null>(null);
+  const [destino, setDestino] = useState<Estado | null>(null);
   if (!c.cargado) return <p className="text-gray-500">Cargando proyecto…</p>;
   if (!p) return <div className={`${tarjeta} p-6`}><p className="mb-3">Proyecto no encontrado o sin acceso.</p><button className={botonSecundario} onClick={() => navegar('proyectos')}>Volver a la lista</button></div>;
   const esCreador = p.creadorId === c.yo.id;
@@ -49,6 +54,7 @@ export function Detalle({ c, id }: { c: Ctx; id: string }) {
             <p className="text-sm text-gray-600 mt-2 flex flex-wrap gap-x-4 gap-y-1"><span className="inline-flex items-center gap-1"><IconoCalendario size={15} />{fmt(p.fechaLimite)}</span><span className="inline-flex items-center gap-1"><IconoGrafico size={15} />{p.avance}% completado</span><span className="inline-flex items-center gap-1"><IconoCheck size={15} />{p.completadas}/{p.totalTareas} tareas</span></p>
             <div className="h-2 bg-gray-100 rounded-full mt-3 max-w-md"><div className="h-2 rounded-full bg-gradient-to-r from-indigo-500 to-purple-600" style={{ width: `${p.avance}%` }} /></div></div></div>
         {esCreador && <div className="flex gap-2 shrink-0">
+          <button onClick={() => setGestionEtiquetas(true)} className="inline-flex items-center gap-1 text-sm text-gray-700 hover:bg-gray-100 px-3 py-1.5 rounded-lg" aria-label="Etiquetas del proyecto"><IconoEtiqueta size={16} />Etiquetas</button>
           <button onClick={() => setEditando(true)} className="inline-flex items-center gap-1 text-sm text-gray-700 hover:bg-gray-100 px-3 py-1.5 rounded-lg" aria-label="Editar proyecto"><IconoEditar size={16} />Editar</button>
           <button onClick={eliminarProyecto} className="inline-flex items-center gap-1 text-sm text-red-700 hover:bg-red-50 px-3 py-1.5 rounded-lg" aria-label="Eliminar proyecto"><IconoPapelera size={16} />Eliminar</button></div>}
       </div>
@@ -66,22 +72,30 @@ export function Detalle({ c, id }: { c: Ctx; id: string }) {
         )}
       </div>
       <div className="flex justify-between items-center gap-3"><h3 className="text-xl font-bold">Tablero de tareas</h3><button className={boton} onClick={() => setNueva(true)}><IconoMas />Nueva tarea</button></div>
-      <BarraFiltros c={c} f={filtros} setF={setFiltros} conProyecto={false} conEstado={false} total={todas.length} visibles={tareas.length} />
+      <BarraFiltros c={c} f={filtros} setF={setFiltros} conProyecto={false} conEstado={false} total={todas.length} visibles={tareas.length} proyectoId={p.id} />
       <div className="grid md:grid-cols-3 gap-4">
         {ESTADOS.map((col) => {
           const lista = tareas.filter((t) => t.estado === col.valor);
           return (
-            <section key={col.valor} className="bg-gray-100/70 rounded-2xl p-3" aria-label={col.etiqueta}>
+            <section key={col.valor} aria-label={col.etiqueta} data-columna={col.valor}
+              className={`rounded-2xl p-3 transition ${destino === col.valor && arrastrada && arrastrada.estado !== col.valor ? 'bg-indigo-100 ring-2 ring-indigo-400' : 'bg-gray-100/70'}`}
+              onDragOver={(e) => { if (!arrastrada || arrastrada.estado === col.valor) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDestino(col.valor); }}
+              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDestino(null); }}
+              onDrop={(e) => { e.preventDefault(); const t = arrastrada; setArrastrada(null); setDestino(null); if (t && t.estado !== col.valor) cambiar(t, col.valor); }}>
               <h4 className="font-semibold text-sm flex items-center gap-2 mb-3 px-1"><span className={`w-3 h-3 rounded-full ${col.punto}`} aria-hidden="true" />{col.etiqueta}<span className="bg-white text-xs rounded-full px-2">{lista.length}</span></h4>
               <div className="space-y-3">
                 {lista.length === 0 && <p className="text-xs text-gray-500 text-center py-4 border border-dashed border-gray-300 rounded-xl">Sin tareas</p>}
                 {lista.map((t) => {
                   const mia = t.asignadoId === c.yo.id;
                   return (
-                    <article key={t.id} className="bg-white rounded-xl p-4 shadow-sm" data-testid="tarea" data-id={t.id}>
+                    <article key={t.id} className={`bg-white rounded-xl p-4 shadow-sm ${mia ? 'cursor-grab active:cursor-grabbing' : ''} ${arrastrada?.id === t.id ? 'opacity-50' : ''}`} data-testid="tarea" data-id={t.id}
+                      draggable={mia} title={mia ? 'Arrastra la tarjeta a otra columna para cambiar su estado' : undefined}
+                      onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); setArrastrada(t); }}
+                      onDragEnd={() => { setArrastrada(null); setDestino(null); }}>
                       <div className="flex justify-between gap-2"><div className="flex flex-wrap gap-1"><Etiqueta texto={textoPrioridad[t.prioridad]} clase={colorPrioridad[t.prioridad]} /><BadgeVencimiento t={t} /></div>{esCreador && <button onClick={() => eliminarTarea(t)} aria-label={`Eliminar ${t.titulo}`} className="text-gray-500 hover:text-red-700 p-0.5 rounded"><IconoPapelera size={16} /></button>}</div>
                       <h5 className="font-semibold mt-2 break-words"><button onClick={() => c.abrirTarea(t.id)} className="text-left hover:text-indigo-700 hover:underline">{t.titulo}</button></h5>
                       {t.descripcion && <p className="text-xs text-gray-600 line-clamp-2 break-words">{t.descripcion}</p>}
+                      {((t.etiquetasIds ?? []).length > 0 || (t.checklistTotal ?? 0) > 0) && <div className="flex flex-wrap items-center gap-1.5 mt-2"><ChipsEtiquetas c={c} t={t} /><ProgresoPasos t={t} /></div>}
                       <div className="flex justify-between items-center mt-3 text-xs text-gray-700 gap-2"><span className="flex items-center gap-1.5 min-w-0">{t.asignadoId && <Avatar nombre={nombreDe(c, t.asignadoId)} size={22} />}<span className="truncate">{nombreDe(c, t.asignadoId).split(' ')[0]}</span></span>{t.fechaLimite && <FechaLimite t={t} />}</div>
                       <select aria-label={`Estado de ${t.titulo}`} value={t.estado} disabled={!mia} title={mia ? 'Cambiar estado' : 'Solo el usuario asignado puede cambiar el estado'} onChange={(e) => cambiar(t, e.target.value as Estado)} className="mt-3 w-full text-xs border border-gray-200 rounded-lg px-2 py-1.5 disabled:bg-gray-50 disabled:text-gray-500">
                         {ESTADOS.map((e) => <option key={e.valor} value={e.valor}>{e.etiqueta}</option>)}
@@ -94,6 +108,12 @@ export function Detalle({ c, id }: { c: Ctx; id: string }) {
           );
         })}
       </div>
+      <section className={`${tarjeta} p-6`} aria-labelledby="actividad-proyecto">
+        <h3 id="actividad-proyecto" className="font-bold mb-1 inline-flex items-center gap-2"><IconoActividad size={18} />Actividad del proyecto</h3>
+        <p className="text-xs text-gray-600 mb-4">Lo último que hizo el equipo en este proyecto</p>
+        <ActividadProyecto c={c} proyectoId={p.id} />
+      </section>
+      {gestionEtiquetas && <GestorEtiquetas c={c} proyecto={p} onClose={() => setGestionEtiquetas(false)} />}
       {nueva && <FormTarea titulo="Nueva tarea" accion="Crear tarea" miembros={p.miembros} aviso={c.aviso} onClose={() => setNueva(false)} onGuardar={crear} />}
       {editando && <EditarProyecto c={c} proyecto={p} onClose={() => setEditando(false)} />}
     </div>

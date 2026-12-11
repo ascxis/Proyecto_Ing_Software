@@ -68,7 +68,7 @@ await caso('E2E-08 RN-05: el cambio de estado notifica al creador del proyecto',
   await entrar(page, 'admin@gmail.com', 'admin123');
   assert.equal(await page.getByTestId('badge-notifs').innerText(), '2');       // bienvenida + cambio de estado
   await page.getByRole('button', { name: 'Notificaciones' }).click();
-  await page.getByText(/cambió "Implementar base de datos" a completada/).waitFor();
+  await page.getByRole('region', { name: 'Lista de notificaciones' }).getByText(/cambió "Implementar base de datos" a completada/).waitFor();
 });
 await caso('E2E-09 concurrencia: una escritura con versión obsoleta devuelve 409', async () => {
   const tok = await login('ronald@unipamplona.edu.co', '1234');
@@ -244,6 +244,90 @@ await caso('E2E-29 accesibilidad: Escape cierra el panel de tarea y el foco vuel
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({ state: 'detached' });
   assert.equal(await boton.evaluate((b) => b === document.activeElement), true, 'el foco no volvió al botón');
+});
+
+/* ---------- TaskFlow Plus (11-dic-2026) ---------- */
+const hoyLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+await caso('E2E-30 checklist: añadir y marcar pasos actualiza el progreso del panel y de la tarjeta', async (page) => {
+  await entrar(page, 'admin@gmail.com', 'admin123'); await abrirP1(page);
+  await abrirTarea(page, 'Implementar base de datos');
+  const panel = page.getByRole('dialog');
+  await panel.getByLabel('Nuevo paso').fill('Revisar índices'); await panel.getByRole('button', { name: 'Añadir', exact: true }).click();
+  await panel.getByText('Revisar índices').waitFor();
+  await panel.getByLabel('Marcar «Escribir la migración V1»').click();
+  await panel.getByText('(2/4)').waitFor();
+  await page.keyboard.press('Escape'); await page.getByRole('dialog').waitFor({ state: 'detached' });
+  const tarjeta = page.locator('[data-testid="tarea"][data-id="t2"]');
+  assert.match(await tarjeta.getByTestId('progreso-pasos').innerText(), /2\/4/);
+});
+
+await caso('E2E-31 etiquetas: el creador crea una etiqueta, la asigna y el filtro por etiqueta la usa', async (page) => {
+  await entrar(page, 'admin@gmail.com', 'admin123'); await abrirP1(page);
+  await page.getByRole('button', { name: 'Etiquetas del proyecto' }).click();
+  await page.getByLabel('Nueva etiqueta').fill('Diseño'); await page.getByRole('button', { name: 'Crear etiqueta' }).click();
+  await page.getByRole('dialog').getByText('Diseño', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await abrirTarea(page, 'Pruebas de usabilidad');
+  await page.getByRole('button', { name: 'Añadir etiquetas' }).click();
+  await page.getByRole('checkbox', { name: 'Diseño' }).check(); await page.getByRole('button', { name: 'Guardar etiquetas' }).click();
+  await page.getByText('Etiquetas actualizadas').waitFor();
+  await page.keyboard.press('Escape'); await page.getByRole('dialog').waitFor({ state: 'detached' });
+  await page.getByLabel('Filtrar por etiqueta').selectOption({ label: 'Diseño' });
+  assert.equal(await page.getByTestId('tarea').count(), 1);
+  const r = await api('GET', '/api/proyectos/p1', null, await login('admin@gmail.com', 'admin123'));
+  assert.ok(r.data.etiquetas.some((e) => e.nombre === 'Diseño'));
+});
+
+await caso('E2E-32 actividad: un cambio de estado aparece en la actividad del proyecto y del inicio', async (page) => {
+  await entrar(page, 'admin@gmail.com', 'admin123'); await abrirP1(page);
+  await page.getByLabel('Estado de Pruebas de usabilidad').selectOption('EN_PROCESO');
+  await page.getByRole('region', { name: 'Actividad del proyecto' }).getByText('Administrador cambió "Pruebas de usabilidad" a en proceso').waitFor();
+  await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
+  await page.getByRole('region', { name: 'Actividad reciente' }).getByText('Administrador cambió "Pruebas de usabilidad" a en proceso').waitFor();
+});
+
+await caso('E2E-33 tablero: arrastrar una tarea propia a otra columna cambia su estado', async (page) => {
+  await entrar(page, 'admin@gmail.com', 'admin123'); await abrirP1(page);
+  await page.locator('[data-testid="tarea"][data-id="t4"]').dragTo(page.locator('section[data-columna="COMPLETADA"]'));
+  await page.locator('section[data-columna="COMPLETADA"] [data-testid="tarea"][data-id="t4"]').waitFor();
+  const r = await api('GET', '/api/tareas', null, await login('admin@gmail.com', 'admin123'));
+  assert.equal(r.data.find((t) => t.id === 't4').estado, 'COMPLETADA');
+  assert.equal(await page.locator('[data-testid="tarea"][data-id="t2"]').getAttribute('draggable'), 'false', 'una tarea ajena no se puede arrastrar');
+});
+
+await caso('E2E-34 calendario: la tarea con fecha de hoy aparece en el mes y abre su panel', async (page) => {
+  const tok = await login('admin@gmail.com', 'admin123');
+  await api('POST', '/api/proyectos/p1/tareas', { titulo: 'Entrega del calendario', descripcion: '', prioridad: 'MEDIA', fechaLimite: hoyLocal(), asignadoId: 'u1' }, tok);
+  await entrar(page, 'admin@gmail.com', 'admin123');
+  await page.getByRole('button', { name: 'Calendario', exact: true }).click();
+  await page.getByTestId('cal-tarea').filter({ hasText: 'Entrega del calendario' }).first().click();
+  await page.getByRole('dialog').getByRole('heading', { name: 'Entrega del calendario' }).waitFor();
+});
+
+await caso('E2E-35 reportes: indicadores reales y exportación CSV con encabezado', async (page) => {
+  await entrar(page, 'admin@gmail.com', 'admin123');
+  await page.getByRole('button', { name: 'Reportes', exact: true }).click();
+  await page.getByText('Completadas por semana').waitFor();
+  const descarga = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Exportar CSV' }).click();
+  const d = await descarga; const ruta = await d.path();
+  const texto = (await import('node:fs')).readFileSync(ruta, 'utf8');
+  assert.match(texto.split('\n')[0], /Proyecto;Título;Estado/);
+  assert.equal(texto.trim().split('\n').length, 7, 'encabezado + 6 tareas');
+});
+
+await caso('E2E-36 permisos y celular: un miembro no gestiona etiquetas ni pasos ajenos; «Más» abre Reportes', async (page) => {
+  const juan = await login('juan@unipamplona.edu.co', '1234');
+  assert.equal((await api('POST', '/api/proyectos/p1/etiquetas', { nombre: 'X', color: 'rojo' }, juan)).status, 403);
+  assert.equal((await api('POST', '/api/tareas/t2/checklist', { texto: 'x' }, juan)).status, 403);
+  assert.equal((await api('PUT', '/api/checklist/k1', { hecho: false }, juan)).status, 403);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await entrar(page, 'juan@unipamplona.edu.co', '1234');
+  await page.getByRole('button', { name: 'Más secciones' }).click();
+  await page.getByRole('region', { name: 'Más secciones' }).getByRole('button', { name: 'Reportes' }).click();
+  await page.getByText('Completadas por semana').waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'hay desplazamiento horizontal');
 });
 
 await browser.close(); srv.kill();

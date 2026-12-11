@@ -36,4 +36,4 @@ jobs:
           set -o pipefail
           npm run test:e2e | tee e2e-resultado.txt
       - name: Todas las pruebas deben pasar (29 casos, incluidos los de TaskFlow Pro)
-        run: 'grep -q "Resultado: 29/29" e2e-resultado.txt'
+        run: 'grep -q "Resultado: 36/36" e2e-resultado.txt'

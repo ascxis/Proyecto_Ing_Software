@@ -1,26 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, hasToken, setToken } from './api';
 import type { Ctx, PedidoConfirmacion } from './contexto';
-import { IconoCampana, IconoCarpeta, IconoCheck, IconoCronograma, IconoEquipo, IconoInicio, IconoLista, IconoSalir } from './icons';
+import { IconoCalendario, IconoCampana, IconoCarpeta, IconoCheck, IconoCronograma, IconoEquipo, IconoInicio, IconoLista, IconoMasOpciones, IconoReportes, IconoSalir } from './icons';
 import { Login } from './Login';
 import { conParametro, navegar, useRuta } from './ruta';
 import type { Notificacion, Proyecto, Tarea, Usuario } from './types';
 import { Avatar, boton, botonSecundario, Confirmar, fmtFechaHora, Logo } from './ui';
+import { Calendario } from './vistas/Calendario';
 import { Dashboard } from './vistas/Dashboard';
 import { Detalle } from './vistas/Detalle';
 import { Cronograma, Equipo, Tareas } from './vistas/Listas';
 import { Perfil } from './vistas/Perfil';
 import { Proyectos } from './vistas/Proyectos';
+import { Reportes } from './vistas/Reportes';
 import { TareaPanel } from './vistas/TareaPanel';
 
 const MENU = [
   { id: 'dashboard', nombre: 'Dashboard', corto: 'Inicio', desc: 'Resumen general de tu actividad', Icono: IconoInicio },
   { id: 'proyectos', nombre: 'Proyectos', corto: 'Proyectos', desc: 'Gestiona tus proyectos', Icono: IconoCarpeta },
   { id: 'tareas', nombre: 'Tareas', corto: 'Tareas', desc: 'Todas tus tareas', Icono: IconoLista },
-  { id: 'cronograma', nombre: 'Cronograma', corto: 'Agenda', desc: 'Línea de tiempo de tareas y proyectos', Icono: IconoCronograma },
+  { id: 'calendario', nombre: 'Calendario', corto: 'Calendario', desc: 'Tareas por fecha límite, mes a mes', Icono: IconoCalendario },
+  { id: 'cronograma', nombre: 'Cronograma', corto: 'Cronograma', desc: 'Línea de tiempo de tareas y proyectos', Icono: IconoCronograma },
+  { id: 'reportes', nombre: 'Reportes', corto: 'Reportes', desc: 'Avance, carga de trabajo y vencimientos', Icono: IconoReportes },
   { id: 'equipo', nombre: 'Equipo', corto: 'Equipo', desc: 'Personas de la plataforma', Icono: IconoEquipo },
 ] as const;
-const VISTAS = ['dashboard', 'proyectos', 'tareas', 'cronograma', 'equipo', 'perfil'];
+const VISTAS = ['dashboard', 'proyectos', 'tareas', 'calendario', 'cronograma', 'reportes', 'equipo', 'perfil'];
+// En el celular caben cuatro accesos directos; el resto va en «Más».
+const MOVIL = ['dashboard', 'proyectos', 'tareas', 'calendario'];
 
 type Fase = 'iniciando' | 'conectando' | 'login' | 'lista';
 
@@ -30,7 +36,7 @@ export function App() {
   const [yo, setYo] = useState<Usuario | null>(null);
   const [usuarios, setUsuarios] = useState<Usuario[]>([]); const [proyectos, setProyectos] = useState<Proyecto[]>([]); const [tareas, setTareas] = useState<Tarea[]>([]);
   const [cargado, setCargado] = useState(false); const [falloCarga, setFalloCarga] = useState(false);
-  const [notifs, setNotifs] = useState<Notificacion[]>([]); const [verNotifs, setVerNotifs] = useState(false);
+  const [notifs, setNotifs] = useState<Notificacion[]>([]); const [verNotifs, setVerNotifs] = useState(false); const [verMas, setVerMas] = useState(false);
   const [toast, setToast] = useState<{ m: string; error: boolean } | null>(null);
   const [pedido, setPedido] = useState<(PedidoConfirmacion & { resolver: (ok: boolean) => void }) | null>(null);
   const ruta = useRuta();
@@ -82,7 +88,7 @@ export function App() {
     const f = () => { if (document.visibilityState === 'visible') cargarNotifs(); };
     document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f);
   }, [fase, cargarNotifs]);
-  useEffect(() => { setVerNotifs(false); }, [ruta.vista, ruta.id]);
+  useEffect(() => { setVerNotifs(false); setVerMas(false); }, [ruta.vista, ruta.id]);
 
   if (fase === 'iniciando') return <div className="min-h-screen flex items-center justify-center text-gray-600" role="status">Cargando…</div>;
   if (fase === 'conectando') return (
@@ -149,15 +155,24 @@ export function App() {
           {vista === 'proyectos' && !enDetalle && <Proyectos c={ctx} />}
           {enDetalle && <Detalle c={ctx} id={ruta.id!} />}
           {vista === 'tareas' && <Tareas c={ctx} />}
+          {vista === 'calendario' && <Calendario c={ctx} />}
           {vista === 'cronograma' && <Cronograma c={ctx} />}
+          {vista === 'reportes' && <Reportes c={ctx} />}
           {vista === 'equipo' && <Equipo c={ctx} />}
           {vista === 'perfil' && <Perfil c={ctx} salir={salir} />}
         </main>
       </div>
       <nav className="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-gray-200 z-30 grid grid-cols-5 pb-[env(safe-area-inset-bottom)]" aria-label="Principal móvil">
-        {MENU.map(({ id, nombre, corto, Icono }) => (
+        {MENU.filter((m) => MOVIL.includes(m.id)).map(({ id, nombre, corto, Icono }) => (
           <button key={id} onClick={() => navegar(id)} aria-label={nombre} aria-current={activo(id) ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 py-2 text-[11px] ${activo(id) ? 'text-indigo-700 font-semibold' : 'text-gray-600'}`}><Icono size={20} />{corto}</button>
         ))}
+        <button onClick={() => setVerMas(!verMas)} aria-expanded={verMas} aria-controls="menu-mas" aria-label="Más secciones" className={`flex flex-col items-center gap-0.5 py-2 text-[11px] ${!MOVIL.includes(vista) && vista !== 'perfil' ? 'text-indigo-700 font-semibold' : 'text-gray-600'}`}><IconoMasOpciones size={20} />Más</button>
+        {verMas && (
+          <div id="menu-mas" className="absolute bottom-full right-2 mb-2 w-52 bg-white rounded-xl shadow-xl border p-1.5" role="region" aria-label="Más secciones">
+            {MENU.filter((m) => !MOVIL.includes(m.id)).map(({ id, nombre, Icono }) => (
+              <button key={id} onClick={() => navegar(id)} aria-current={activo(id) ? 'page' : undefined} className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm ${activo(id) ? 'bg-indigo-50 text-indigo-700 font-medium' : 'text-gray-700 hover:bg-gray-50'}`}><Icono size={18} />{nombre}</button>
+            ))}
+          </div>)}
       </nav>
       {tareaAbierta && <TareaPanel key={tareaAbierta} c={ctx} id={tareaAbierta} onClose={() => navegar(conParametro('tarea', null))} />}
       {pedido && <Confirmar titulo={pedido.titulo} mensaje={pedido.mensaje} accion={pedido.accion} peligro={pedido.peligro} onAceptar={() => { pedido.resolver(true); setPedido(null); }} onCancelar={() => { pedido.resolver(false); setPedido(null); }} />}
