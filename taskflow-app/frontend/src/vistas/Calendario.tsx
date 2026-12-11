@@ -7,6 +7,8 @@ import { botonSecundario, campoChico, Esqueleto, Modal, tarjeta } from '../ui';
 
 const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const MAX_POR_DIA = 3;
+const mayus = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const diaLargo = (d: Date) => mayus(d.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' }));
 const clave = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** Calendario mensual por fecha límite. En pantallas pequeñas se muestra como agenda (lista por día). */
@@ -29,7 +31,7 @@ export function Calendario({ c }: { c: Ctx }) {
   const celdas = Array.from({ length: 42 }, (_, i) => { const d = new Date(inicio); d.setDate(inicio.getDate() + i); return d; });
   const semanas = celdas[35].getMonth() === mes.getMonth() ? 6 : 5;
   const crudo = mes.toLocaleDateString('es-CO', { month: 'long', year: 'numeric' });
-  const titulo = crudo.charAt(0).toUpperCase() + crudo.slice(1);
+  const titulo = mayus(crudo);
   const delMes = [...porDia.entries()].filter(([k]) => k.startsWith(clave(mes).slice(0, 7))).sort(([a], [b]) => a.localeCompare(b));
   const mover = (n: number) => setMes(new Date(mes.getFullYear(), mes.getMonth() + n, 1));
   const enMes = delMes.reduce((s, [, l]) => s + l.length, 0);
@@ -84,7 +86,7 @@ export function Calendario({ c }: { c: Ctx }) {
           const d = new Date(k + 'T00:00:00');
           return (
             <section key={k} className={`${tarjeta} p-3`} aria-label={d.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })}>
-              <h4 className={`text-sm font-semibold mb-2 capitalize ${d.getTime() === hoy.getTime() ? 'text-indigo-700' : ''}`}>{d.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })}{d.getTime() === hoy.getTime() && ' · hoy'}</h4>
+              <h4 className={`text-sm font-semibold mb-2 ${d.getTime() === hoy.getTime() ? 'text-indigo-700' : ''}`}>{diaLargo(d)}{d.getTime() === hoy.getTime() && ' · hoy'}</h4>
               <div className="space-y-1">{lista.map((t) => <Chip key={t.id} t={t} />)}</div>
             </section>);
         })}
@@ -92,7 +94,7 @@ export function Calendario({ c }: { c: Ctx }) {
       <p className="text-xs text-gray-600">{enMes} tarea{enMes === 1 ? '' : 's'} con fecha límite en {titulo}.</p>
 
       {dia && (
-        <Modal titulo={new Date(dia + 'T00:00:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })} onClose={() => setDia(null)}>
+        <Modal titulo={diaLargo(new Date(dia + 'T00:00:00'))} onClose={() => setDia(null)}>
           <div className="space-y-1">{(porDia.get(dia) ?? []).map((t) => <Chip key={t.id} t={t} antes={() => setDia(null)} />)}</div>
         </Modal>)}
     </div>
