@@ -29,6 +29,9 @@ public class ProyectoController {
     @GetMapping("/{id}")
     public ProyectoDto obtener(Authentication a, @PathVariable String id) { return proyectos.obtener(Actual.id(a), num(id)); }
 
+    @PutMapping("/{id}")
+    public ProyectoDto editar(Authentication a, @PathVariable String id, @RequestBody ProyectoReq r) { return proyectos.editar(Actual.id(a), num(id), r); }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void eliminar(Authentication a, @PathVariable String id) { proyectos.eliminar(Actual.id(a), num(id)); }

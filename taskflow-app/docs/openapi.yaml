@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: TaskFlow API
-  version: 0.2.0
+  version: 0.3.0
   license: { name: Uso académico (Universidad de Pamplona), url: "https://github.com/ascxis/Proyecto_Ing_Software" }
   description: Contrato de la API REST de TaskFlow (diseño Design-First, FPI-22). Identificadores como texto.
 servers:
@@ -16,7 +16,9 @@ tags:
   - name: Tareas
     description: Tareas, estados y reglas RN-01/RN-02
   - name: Notificaciones
-    description: Avisos de cambios de estado
+    description: Avisos de cambios de estado y comentarios
+  - name: Colaboración
+    description: Comentarios y archivos adjuntos de las tareas
 paths:
   /api/auth/register:
     post:
@@ -46,6 +48,50 @@ paths:
             schema: { $ref: '#/components/schemas/LoginReq' }
       responses:
         '200': { description: Sesión iniciada, content: { application/json: { schema: { $ref: '#/components/schemas/SesionDto' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '429': { description: 'Demasiados intentos fallidos con ese correo (5 en 15 min)', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorDto' } } } }
+  /api/usuarios:
+    get:
+      operationId: listarUsuarios
+      tags: [Identidad]
+      summary: Listar personas (el correo de los demás va enmascarado)
+      responses:
+        '200': { description: Lista, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/UsuarioDto' } } } } }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/usuarios/me:
+    get:
+      operationId: miUsuario
+      tags: [Identidad]
+      summary: Datos del usuario autenticado (restaura la sesión)
+      responses:
+        '200': { description: Usuario, content: { application/json: { schema: { $ref: '#/components/schemas/UsuarioDto' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+    put:
+      operationId: actualizarPerfil
+      tags: [Identidad]
+      summary: Actualizar nombre y cargo propios
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PerfilReq' }
+      responses:
+        '200': { description: Perfil actualizado, content: { application/json: { schema: { $ref: '#/components/schemas/UsuarioDto' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/usuarios/me/clave:
+    put:
+      operationId: cambiarClave
+      tags: [Identidad]
+      summary: Cambiar la contraseña propia (exige la actual; mínimo 6 caracteres)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClaveReq' }
+      responses:
+        '204': { description: Contraseña cambiada }
+        '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
   /api/proyectos:
     get:
@@ -77,6 +123,21 @@ paths:
       summary: Consultar un proyecto del que el usuario es miembro
       responses:
         '200': { description: Proyecto, content: { application/json: { schema: { $ref: '#/components/schemas/ProyectoDto' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      operationId: editarProyecto
+      tags: [Proyectos]
+      summary: Editar nombre, descripción y fecha límite (solo el creador; los miembros no cambian)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProyectoReq' }
+      responses:
+        '200': { description: Proyecto actualizado, content: { application/json: { schema: { $ref: '#/components/schemas/ProyectoDto' } } } }
+        '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
@@ -125,6 +186,20 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+  /api/proyectos/{id}/miembros/{usuarioId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: usuarioId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: quitarMiembro
+      tags: [Proyectos]
+      summary: Quitar un miembro (solo el creador; no se quita al creador, RN-06)
+      responses:
+        '200': { description: Proyecto actualizado, content: { application/json: { schema: { $ref: '#/components/schemas/ProyectoDto' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
   /api/tareas:
     get:
       operationId: listarTareas
@@ -167,14 +242,17 @@ paths:
       responses:
         '200': { description: Editada, content: { application/json: { schema: { $ref: '#/components/schemas/TareaDto' } } } }
         '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+        '409': { description: 'La versión enviada no es la vigente', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorDto' } } } }
     delete:
       operationId: eliminarTarea
       tags: [Tareas]
-      summary: Eliminar una tarea (solo el creador del proyecto)
+      summary: Eliminar una tarea con sus comentarios y adjuntos (solo el creador del proyecto)
       responses:
         '204': { description: Eliminada }
+        '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
   /api/notificaciones:
@@ -185,6 +263,110 @@ paths:
       responses:
         '200': { description: Lista, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/NotificacionDto' } } } } }
         '401': { $ref: '#/components/responses/Error' }
+  /api/notificaciones/leer-todas:
+    post:
+      operationId: marcarTodasLeidas
+      tags: [Notificaciones]
+      summary: Marcar como leídas todas las notificaciones del usuario
+      responses:
+        '204': { description: Marcadas }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/tareas/{id}/comentarios:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listarComentarios
+      tags: [Colaboración]
+      summary: Comentarios de la tarea, del más antiguo al más reciente (solo miembros)
+      responses:
+        '200': { description: Lista, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ComentarioDto' } } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: comentar
+      tags: [Colaboración]
+      summary: Comentar una tarea (avisa al asignado y al creador, salvo al autor)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ComentarioReq' }
+      responses:
+        '201': { description: Creado, content: { application/json: { schema: { $ref: '#/components/schemas/ComentarioDto' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/comentarios/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: eliminarComentario
+      tags: [Colaboración]
+      summary: Eliminar un comentario (solo su autor)
+      responses:
+        '204': { description: Eliminado }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/tareas/{id}/adjuntos:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listarAdjuntos
+      tags: [Colaboración]
+      summary: Metadatos de los adjuntos de la tarea, del más reciente al más antiguo (solo miembros)
+      responses:
+        '200': { description: Lista, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AdjuntoDto' } } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: subirAdjunto
+      tags: [Colaboración]
+      summary: 'Subir un archivo (máx. 5 MB; cuota total 100 MB). Tipo verificado por firma y extensión: PNG, JPEG, GIF, WEBP, PDF, DOCX, XLSX, PPTX, TXT, CSV, MD'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [archivo]
+              properties: { archivo: { type: string, format: binary } }
+      responses:
+        '201': { description: Adjuntado, content: { application/json: { schema: { $ref: '#/components/schemas/AdjuntoDto' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: 'Se alcanzó la cuota total de adjuntos', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorDto' } } } }
+        '413': { description: 'El archivo supera el límite de la petición', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorDto' } } } }
+  /api/adjuntos/{id}/contenido:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: descargarAdjunto
+      tags: [Colaboración]
+      summary: Descargar el archivo (Content-Disposition attachment, X-Content-Type-Options nosniff)
+      responses:
+        '200':
+          description: 'Contenido del archivo con el tipo MIME detectado al subirlo (image/png, image/jpeg, image/gif, image/webp, application/pdf, Office OpenXML, text/plain|csv|markdown;charset=utf-8)'
+          headers:
+            Content-Disposition: { description: "attachment; filename*=UTF-8''<nombre codificado>", schema: { type: string } }
+            X-Content-Type-Options: { description: nosniff, schema: { type: string } }
+            Cache-Control: { description: 'private, no-store', schema: { type: string } }
+          content: { '*/*': { schema: { type: string, format: binary } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/adjuntos/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: eliminarAdjunto
+      tags: [Colaboración]
+      summary: Eliminar un adjunto (quien lo subió o el creador del proyecto)
+      responses:
+        '204': { description: Eliminado }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
   /api/notificaciones/{id}/leer:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -261,7 +443,8 @@ components:
         descripcion: { type: string }
         prioridad: { type: string, enum: [ALTA, MEDIA, BAJA] }
         fechaLimite: { type: string, format: date }
-        asignadoId: { type: string }
+        asignadoId: { type: string, description: 'Al editar, "" quita la asignación' }
+        version: { type: integer, format: int64, description: 'Solo al editar y opcional: si se envía y no es la vigente, 409' }
     TareaDto:
       type: object
       properties:
@@ -280,6 +463,24 @@ components:
       properties:
         estado: { type: string, enum: [PENDIENTE, EN_PROCESO, COMPLETADA] }
         version: { type: integer, format: int64, description: 'Versión de la tarea que vio el cliente. Obligatoria: 400 si falta, 409 si está obsoleta' }
+    PerfilReq:
+      type: object
+      required: [nombre]
+      properties: { nombre: { type: string, minLength: 1, maxLength: 100 }, cargo: { type: string, maxLength: 100 } }
+    ClaveReq:
+      type: object
+      required: [actual, nueva]
+      properties: { actual: { type: string, writeOnly: true }, nueva: { type: string, minLength: 6, writeOnly: true } }
+    ComentarioReq:
+      type: object
+      required: [texto]
+      properties: { texto: { type: string, minLength: 1, maxLength: 2000 } }
+    ComentarioDto:
+      type: object
+      properties: { id: { type: string }, tareaId: { type: string }, autorId: { type: string }, autorNombre: { type: string }, texto: { type: string }, creadoEn: { type: integer, format: int64 } }
+    AdjuntoDto:
+      type: object
+      properties: { id: { type: string }, tareaId: { type: string }, nombre: { type: string }, tipo: { type: string }, tamano: { type: integer, format: int64 }, subidoPorId: { type: string }, subidoPorNombre: { type: string }, creadoEn: { type: integer, format: int64 } }
     NotificacionDto:
       type: object
       properties: { id: { type: string }, mensaje: { type: string }, fecha: { type: integer, format: int64 }, leida: { type: boolean } }

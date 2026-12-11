@@ -22,4 +22,14 @@ public class AuthController {
 
     @GetMapping("/usuarios")
     public List<UsuarioDto> usuarios(Authentication a) { return auth.listar(Actual.id(a)); }
+
+    @GetMapping("/usuarios/me")
+    public UsuarioDto yo(Authentication a) { return auth.yo(Actual.id(a)); }
+
+    @PutMapping("/usuarios/me")
+    public UsuarioDto actualizarPerfil(Authentication a, @RequestBody PerfilReq r) { return auth.actualizarPerfil(Actual.id(a), r); }
+
+    @PutMapping("/usuarios/me/clave")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cambiarClave(Authentication a, @RequestBody ClaveReq r) { auth.cambiarClave(Actual.id(a), r); }
 }

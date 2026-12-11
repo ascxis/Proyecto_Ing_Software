@@ -25,4 +25,6 @@ public class Usuario {
     public String getCorreo() { return correo; }
     public String getClaveHash() { return claveHash; }
     public String getCargo() { return cargo == null ? "" : cargo; }
+    public void actualizarPerfil(String nombre, String cargo) { this.nombre = nombre; this.cargo = cargo; }
+    public void cambiarClaveHash(String claveHash) { this.claveHash = claveHash; }
 }

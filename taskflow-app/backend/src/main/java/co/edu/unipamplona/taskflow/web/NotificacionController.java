@@ -16,6 +16,10 @@ public class NotificacionController {
     @GetMapping
     public List<NotificacionDto> listar(Authentication a) { return notificaciones.deUsuario(Actual.id(a)); }
 
+    @PostMapping("/leer-todas")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void leerTodas(Authentication a) { notificaciones.leerTodas(Actual.id(a)); }
+
     @PostMapping("/{id}/leer")
     public NotificacionDto leer(Authentication a, @PathVariable String id) {
         try { return notificaciones.leer(Actual.id(a), Long.valueOf(id)); }

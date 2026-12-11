@@ -15,12 +15,26 @@ public class NotificacionService {
     public NotificacionService(NotificacionRepository repo) { this.repo = repo; }
 
     /** RN-05: toda asignación o cambio de estado deja una notificación sin leer para su destinatario. */
-    public void crear(Usuario destinatario, String mensaje) { repo.save(new Notificacion(destinatario, mensaje)); }
+    /** Largo máximo de la columna notificaciones.mensaje (V2). Los títulos y nombres largos se recortan con «…». */
+    static final int MAX_MENSAJE = 525;
+
+    public void crear(Usuario destinatario, String mensaje) { repo.save(new Notificacion(destinatario, recortar(mensaje))); }
+
+    static String recortar(String m) {
+        if (m == null || m.length() <= MAX_MENSAJE) return m;
+        int fin = MAX_MENSAJE - 1;
+        if (Character.isHighSurrogate(m.charAt(fin - 1))) fin--;
+        return m.substring(0, fin) + "…";
+    }
 
     @Transactional(readOnly = true)
     public List<NotificacionDto> deUsuario(Long uid) {
         return repo.findTop20ByDestinatarioIdOrderByFechaDescIdDesc(uid).stream().map(Mapeo::notificacion).toList();
     }
+
+    /** Marca como leídas todas las notificaciones del usuario (no solo las 20 que muestra el menú). */
+    @Transactional
+    public void leerTodas(Long uid) { repo.findByDestinatarioIdAndLeidaFalse(uid).forEach(Notificacion::marcarLeida); }
 
     @Transactional
     public NotificacionDto leer(Long uid, Long id) {

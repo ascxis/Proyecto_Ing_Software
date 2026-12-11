@@ -66,6 +66,19 @@ public class ProyectoService {
         return dto(proyectos.save(p));
     }
 
+    /** Solo el creador edita nombre, descripción y fecha límite; los miembros se gestionan aparte. */
+    @Transactional
+    public ProyectoDto editar(Long uid, Long pid, ProyectoReq r) {
+        Proyecto p = cargar(pid, uid);
+        exigirCreador(p, uid, "puede editar el proyecto");
+        String nombre = r.nombre() == null ? "" : r.nombre().strip();
+        if (nombre.isEmpty() || nombre.length() > 255) throw new ReglaNegocioException(ReglaNegocioException.Tipo.ENTRADA_INVALIDA, "El nombre es obligatorio (máximo 255 caracteres)");
+        String descripcion = r.descripcion() == null ? "" : r.descripcion().strip();
+        if (descripcion.length() > 1000) throw new ReglaNegocioException(ReglaNegocioException.Tipo.ENTRADA_INVALIDA, "La descripción admite como máximo 1000 caracteres");
+        p.actualizar(nombre, descripcion, Mapeo.fecha(r.fechaLimite()));
+        return dto(proyectos.save(p));
+    }
+
     /** RN-04: no se elimina un proyecto con tareas sin completar. */
     @Transactional
     public void eliminar(Long uid, Long pid) {

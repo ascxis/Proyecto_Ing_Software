@@ -54,7 +54,7 @@ public class TareaService {
         return Mapeo.tarea(t);
     }
 
-    private Tarea cargar(Long tid, Long uid) {
+    Tarea cargar(Long tid, Long uid) {
         Tarea t = tareas.findById(tid).orElseThrow(() -> new ReglaNegocioException(ReglaNegocioException.Tipo.NO_ENCONTRADA, "Tarea no encontrada"));
         if (!miembros.existsByProyectoIdAndUsuarioId(t.getProyecto().getId(), uid)) throw new ReglaNegocioException(ReglaNegocioException.Tipo.NO_ENCONTRADA, "Tarea no encontrada");
         return t;
@@ -87,6 +87,8 @@ public class TareaService {
         Tarea t = cargar(tid, uid);
         Proyecto p = t.getProyecto();
         exigirCreador(p, uid, "editar");
+        if (r.version() != null && !r.version().equals(t.getVersion()))      // edición sobre una versión vieja: no se pisa el cambio ajeno
+            throw new ReglaNegocioException(ReglaNegocioException.Tipo.CONFLICTO, "La tarea fue modificada por otra persona; recarga e intenta de nuevo");
         Long anterior = t.getAsignado() == null ? null : t.getAsignado().getId();
         Usuario nuevo = r.asignadoId() == null ? t.getAsignado() : asignable(p, r.asignadoId());   // "" quita la asignación
         t.actualizar(r.titulo(), r.descripcion(), r.prioridad() == null ? null : Mapeo.prioridad(r.prioridad()), r.fechaLimite() == null ? t.getFechaLimite() : Mapeo.fecha(r.fechaLimite()));   // N7: ausente = conservar; "" = quitar
