@@ -4,7 +4,9 @@ import co.edu.unipamplona.taskflow.core.ReglaNegocioException;
 import co.edu.unipamplona.taskflow.domain.*;
 import co.edu.unipamplona.taskflow.dto.Dto.AdjuntoDto;
 import co.edu.unipamplona.taskflow.repo.*;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -93,7 +95,14 @@ public class AdjuntoService {
         return nombre.substring(0, limite) + extension;
     }
 
-    public record Descarga(AdjuntoDto adjunto, byte[] contenido) { }
+    /** Metadatos y bytes de un adjunto. equals/hashCode/toString consideran el contenido del arreglo (Sonar S6218). */
+    public record Descarga(AdjuntoDto adjunto, byte[] contenido) {
+        @Override public boolean equals(Object o) {
+            return o instanceof Descarga d && Objects.equals(adjunto, d.adjunto) && Arrays.equals(contenido, d.contenido);
+        }
+        @Override public int hashCode() { return 31 * Objects.hashCode(adjunto) + Arrays.hashCode(contenido); }
+        @Override public String toString() { return "Descarga[adjunto=" + adjunto + ", contenido=" + (contenido == null ? 0 : contenido.length) + " bytes]"; }
+    }
 
     @Transactional(readOnly = true)
     public Descarga descargar(Long uid, Long adjuntoId) {
