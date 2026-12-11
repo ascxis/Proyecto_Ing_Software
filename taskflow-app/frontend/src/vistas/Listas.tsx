@@ -58,7 +58,7 @@ export function Cronograma({ c }: { c: Ctx }) {
             return (
               <li key={t.id} className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3">
                 <button onClick={() => c.abrirTarea(t.id)} className="sm:w-48 text-xs text-left truncate hover:text-indigo-700" title={t.titulo}>{t.titulo}</button>
-                <div className="relative flex-1 h-4 bg-gray-50 rounded" role="img" aria-label={`${t.titulo}: ${ESTADOS.find((s) => s.valor === t.estado)!.etiqueta}, vence ${fmt(t.fechaLimite)}`}>
+                <div className="relative w-full sm:w-auto sm:flex-1 h-4 shrink-0 bg-gray-100 rounded" role="img" aria-label={`${t.titulo}: ${ESTADOS.find((s) => s.valor === t.estado)!.etiqueta}, vence ${fmt(t.fechaLimite)}`}>
                   <div className="absolute top-0 bottom-0 w-0.5 bg-red-500" style={{ left: `${pos(hoyMs)}%` }} title="Hoy" />
                   <div className={`absolute top-0.5 bottom-0.5 rounded ${color[t.estado]}`} style={{ left: `${inicio}%`, width: `${Math.max(fin - inicio, 1.5)}%` }} />
                 </div>

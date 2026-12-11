@@ -2,7 +2,7 @@ import { FormEvent, useId, useState } from 'react';
 import type { TareaForm } from '../api';
 import { nombreDe, type Ctx } from '../contexto';
 import { vencimiento } from '../fechas';
-import { IconoBuscar, IconoCalendario, IconoReloj } from '../icons';
+import { IconoBuscar, IconoCalendario, IconoFiltro, IconoReloj } from '../icons';
 import { ESTADOS, MAX_TITULO, PRIORIDADES, type Estado, type Miembro, type Prioridad, type Tarea } from '../types';
 import { boton, campo, campoChico, Etiqueta, fmt, Modal, textoPrioridad } from '../ui';
 
@@ -81,18 +81,22 @@ export function filtrarTareas(lista: Tarea[], f: Filtros, yoId: string): Tarea[]
 }
 
 export function BarraFiltros({ c, f, setF, conProyecto = true, conEstado = true, total, visibles }: { c: Ctx; f: Filtros; setF: (f: Filtros) => void; conProyecto?: boolean; conEstado?: boolean; total: number; visibles: number }) {
-  const activos = Object.entries(f).filter(([k, v]) => k !== 'orden' && v).length;
+  const activos = Object.entries(f).filter(([k, v]) => k !== 'orden' && k !== 'texto' && v).length;
+  const [abiertos, setAbiertos] = useState(false);
   return (
     <div className="flex flex-wrap gap-2 items-center" role="search" aria-label="Filtrar tareas">
       <div className="relative flex-1 min-w-[12rem]"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><IconoBuscar size={16} /></span>
         <input type="search" aria-label="Buscar tareas" placeholder="Buscar por título o descripción" className={`${campoChico} w-full pl-9`} value={f.texto} onChange={(e) => setF({ ...f, texto: e.target.value })} /></div>
+      <button type="button" onClick={() => setAbiertos(!abiertos)} aria-expanded={abiertos} aria-controls="filtros-extra" className={`${campoChico} md:hidden inline-flex items-center gap-1.5`}><IconoFiltro size={16} />Filtros{activos > 0 && <span className="bg-indigo-600 text-white text-[10px] rounded-full px-1.5">{activos}</span>}</button>
+      <div id="filtros-extra" className={`${abiertos ? 'grid' : 'hidden'} grid-cols-2 gap-2 w-full md:flex md:flex-wrap md:w-auto md:items-center`}>
       {conEstado && <select aria-label="Filtrar por estado" className={campoChico} value={f.estado} onChange={(e) => setF({ ...f, estado: e.target.value as Filtros['estado'] })}><option value="">Todos los estados</option>{ESTADOS.map((s) => <option key={s.valor} value={s.valor}>{s.etiqueta}</option>)}</select>}
       <select aria-label="Filtrar por prioridad" className={campoChico} value={f.prioridad} onChange={(e) => setF({ ...f, prioridad: e.target.value as Filtros['prioridad'] })}><option value="">Toda prioridad</option>{PRIORIDADES.map((p) => <option key={p} value={p}>{textoPrioridad[p]}</option>)}</select>
       {conProyecto && <select aria-label="Filtrar por proyecto" className={campoChico} value={f.proyecto} onChange={(e) => setF({ ...f, proyecto: e.target.value })}><option value="">Todos los proyectos</option>{c.proyectos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select>}
       <select aria-label="Filtrar por asignado" className={campoChico} value={f.asignado} onChange={(e) => setF({ ...f, asignado: e.target.value })}><option value="">Cualquier persona</option><option value="yo">Asignadas a mí</option><option value="nadie">Sin asignar</option>{c.usuarios.filter((u) => u.id !== c.yo.id).map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}</select>
       <select aria-label="Filtrar por vencimiento" className={campoChico} value={f.vencimiento} onChange={(e) => setF({ ...f, vencimiento: e.target.value as Filtros['vencimiento'] })}><option value="">Cualquier fecha</option><option value="vencidas">Vencidas</option><option value="proximas">Vencen en 3 días</option></select>
       <select aria-label="Ordenar por" className={campoChico} value={f.orden} onChange={(e) => setF({ ...f, orden: e.target.value as Filtros['orden'] })}><option value="fecha">Ordenar: fecha límite</option><option value="prioridad">Ordenar: prioridad</option><option value="estado">Ordenar: estado</option><option value="titulo">Ordenar: título</option></select>
-      {activos > 0 && <button type="button" onClick={() => setF({ ...FILTROS_VACIOS, orden: f.orden })} className="text-sm text-indigo-700 hover:underline px-2">Limpiar filtros</button>}
+      {activos > 0 && <button type="button" onClick={() => setF({ ...FILTROS_VACIOS, texto: f.texto, orden: f.orden })} className="text-sm text-indigo-700 hover:underline px-2">Limpiar filtros</button>}
+      </div>
       <p className="w-full text-xs text-gray-500" aria-live="polite">{visibles === total ? `${total} tareas` : `${visibles} de ${total} tareas`}</p>
     </div>
   );
