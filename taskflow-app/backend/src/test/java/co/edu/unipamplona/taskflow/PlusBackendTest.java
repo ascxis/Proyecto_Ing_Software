@@ -168,6 +168,8 @@ class PlusBackendTest {
 
         llamar(PUT, proyecto, ana, Map.of("nombre", "Proyecto editado"), 200);
         llamar(PUT, tarea, ana, Map.of("titulo", "Diseñar acceso"), 200);
+        llamar(PUT, tarea, ana, Map.of("titulo", "Diseñar acceso"), 200);   // sin cambios: no debe registrar otra edición
+        assertEquals(1, tipos(llamar(GET, tarea + "/actividad", ana, null, 200)).stream().filter("TAREA_EDITADA"::equals).count());
         llamar(POST, tarea + "/comentarios", carla, Map.of("texto", "x".repeat(1500)), 201);
         var lista = llamar(GET, proyecto + "/actividad?limite=2", beto, null, 200);
         assertEquals(List.of("COMENTARIO", "TAREA_EDITADA"), tipos(lista));

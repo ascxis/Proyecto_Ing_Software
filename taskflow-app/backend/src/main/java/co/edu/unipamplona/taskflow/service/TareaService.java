@@ -125,13 +125,16 @@ public class TareaService {
         if (r.version() != null && !r.version().equals(t.getVersion()))      // edición sobre una versión vieja: no se pisa el cambio ajeno
             throw new ReglaNegocioException(ReglaNegocioException.Tipo.CONFLICTO, "La tarea fue modificada por otra persona; recarga e intenta de nuevo");
         Long anterior = t.getAsignado() == null ? null : t.getAsignado().getId();
+        Long versionPrevia = t.getVersion();
         Usuario nuevo = r.asignadoId() == null ? t.getAsignado() : asignable(p, r.asignadoId());   // "" quita la asignación
         t.actualizar(r.titulo(), r.descripcion(), r.prioridad() == null ? null : Mapeo.prioridad(r.prioridad()), r.fechaLimite() == null ? t.getFechaLimite() : Mapeo.fecha(r.fechaLimite()));   // N7: ausente = conservar; "" = quitar
         t.setAsignado(nuevo);
         if (nuevo != null && !nuevo.getId().equals(anterior)) notificarAsignacion(nuevo, t, p);
         Tarea guardada = tareas.saveAndFlush(t);
-        Usuario autor = p.getCreador();
-        actividad.registrar(p, tid, autor, TAREA_EDITADA, autor.getNombre() + " editó la tarea \"" + t.getTitulo() + "\"");
+        if (!java.util.Objects.equals(versionPrevia, guardada.getVersion())) {   // sin cambios reales no se registra actividad
+            Usuario autor = p.getCreador();
+            actividad.registrar(p, tid, autor, TAREA_EDITADA, autor.getNombre() + " editó la tarea \"" + t.getTitulo() + "\"");
+        }
         return mapeo.tarea(guardada);
     }
 
