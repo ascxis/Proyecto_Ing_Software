@@ -33,6 +33,7 @@ export function useFocoAtrapado(onClose: () => void) {
       if (e.key !== 'Tab' || !nodo) return;
       const lista = Array.from(nodo.querySelectorAll<HTMLElement>(ENFOCABLES)).filter((x) => x.offsetParent !== null);
       if (lista.length === 0) { e.preventDefault(); return; }
+      if (!nodo.contains(document.activeElement)) { e.preventDefault(); (e.shiftKey ? lista[lista.length - 1] : lista[0]).focus(); return; }
       const [a, z] = [lista[0], lista[lista.length - 1]];
       if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
       else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }

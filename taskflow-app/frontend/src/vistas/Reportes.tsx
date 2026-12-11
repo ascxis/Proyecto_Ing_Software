@@ -85,7 +85,9 @@ function BarrasApiladas({ filas, estados }: { filas: { nombre: string; valores: 
   );
 }
 
-function inicioSemana(ms: number) { const d = new Date(ms); d.setHours(0, 0, 0, 0); const dia = (d.getDay() + 6) % 7; return d.getTime() - dia * DIA; }
+function inicioSemana(ms: number) { const d = new Date(ms); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getTime(); }
+/** Suma semanas por calendario (respeta cambios de horario, a diferencia de sumar 7 × 24 h). */
+function masSemanas(ms: number, n: number) { const d = new Date(ms); d.setDate(d.getDate() + 7 * n); return d.getTime(); }
 const corto = (ms: number) => new Date(ms).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }).replace('.', '');
 
 export function Reportes({ c }: { c: Ctx }) {
@@ -102,9 +104,9 @@ export function Reportes({ c }: { c: Ctx }) {
 
   // Completadas por semana: 8 semanas, de lunes a domingo, la última es la actual.
   const semana0 = inicioSemana(ahora);
-  const semanas = Array.from({ length: 8 }, (_, i) => semana0 - (7 - i) * 7 * DIA);
+  const semanas = Array.from({ length: 8 }, (_, i) => masSemanas(semana0, i - 7));
   const porSemana = semanas.map((s) => {
-    const n = completadas.filter((t) => t.completadaEn && t.completadaEn >= s && t.completadaEn < s + 7 * DIA).length;
+    const n = completadas.filter((t) => t.completadaEn && t.completadaEn >= s && t.completadaEn < masSemanas(s, 1)).length;
     return { etiqueta: corto(s), valor: n, detalle: `Semana del ${corto(s)}: ${n} completada${n === 1 ? '' : 's'}` };
   });
 

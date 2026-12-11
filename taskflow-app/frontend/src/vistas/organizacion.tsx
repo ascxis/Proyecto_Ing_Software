@@ -57,6 +57,18 @@ export function SelectorEtiquetas({ c, t, proyecto, onClose }: { c: Ctx; t: Tare
   );
 }
 
+/** Selector de color (componente estable: si se definiera dentro del gestor se volvería a montar en cada render). */
+function Colores({ valor, cambiar, nombreGrupo }: { valor: ColorEtiqueta; cambiar: (c: ColorEtiqueta) => void; nombreGrupo: string }) {
+  return (
+    <div role="radiogroup" aria-label="Color" className="flex flex-wrap gap-1.5">
+      {(Object.keys(COLORES_ETIQUETA) as ColorEtiqueta[]).map((k) => (
+        <label key={k} title={COLORES_ETIQUETA[k].nombre} className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer ring-offset-2 ${valor === k ? 'ring-2 ring-gray-800' : ''}`}>
+          <input type="radio" name={nombreGrupo} value={k} checked={valor === k} onChange={() => cambiar(k)} className="sr-only" aria-label={COLORES_ETIQUETA[k].nombre} />
+          <span className={`w-5 h-5 rounded-full ${COLORES_ETIQUETA[k].punto}`} aria-hidden="true" />
+        </label>))}
+    </div>)
+}
+
 /** Crear, renombrar y borrar las etiquetas del proyecto (solo el creador). */
 export function GestorEtiquetas({ c, proyecto, onClose }: { c: Ctx; proyecto: Proyecto; onClose: () => void }) {
   const lista = proyecto.etiquetas ?? [];
@@ -76,14 +88,6 @@ export function GestorEtiquetas({ c, proyecto, onClose }: { c: Ctx; proyecto: Pr
     if (!(await c.confirmar({ titulo: 'Eliminar etiqueta', mensaje: <>Se quitará «{et.nombre}» de todas las tareas del proyecto.</>, accion: 'Eliminar' }))) return;
     try { await api.eliminarEtiqueta(et.id); await c.recargar(); c.aviso('Etiqueta eliminada'); } catch (err) { c.aviso(mensajeError(err), true); }
   }
-  const Colores = ({ valor, cambiar, nombreGrupo }: { valor: ColorEtiqueta; cambiar: (c: ColorEtiqueta) => void; nombreGrupo: string }) => (
-    <div role="radiogroup" aria-label="Color" className="flex flex-wrap gap-1.5">
-      {(Object.keys(COLORES_ETIQUETA) as ColorEtiqueta[]).map((k) => (
-        <label key={k} title={COLORES_ETIQUETA[k].nombre} className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer ring-offset-2 ${valor === k ? 'ring-2 ring-gray-800' : ''}`}>
-          <input type="radio" name={nombreGrupo} value={k} checked={valor === k} onChange={() => cambiar(k)} className="sr-only" aria-label={COLORES_ETIQUETA[k].nombre} />
-          <span className={`w-5 h-5 rounded-full ${COLORES_ETIQUETA[k].punto}`} aria-hidden="true" />
-        </label>))}
-    </div>);
   return (
     <Modal titulo="Etiquetas del proyecto" onClose={onClose}>
       <ul className="space-y-1.5 mb-4">
@@ -206,8 +210,8 @@ export function ListaActividad({ items, vacio = 'Sin actividad todavía.', onAbr
   );
 }
 
-export function HistorialTarea({ t }: { t: Tarea }) {
-  const { lista, error } = useLista<Actividad>(() => api.actividadTarea(t.id), [t.id, t.version, t.checklistHechos, (t.etiquetasIds ?? []).join()]);
+export function HistorialTarea({ t, refresco = 0 }: { t: Tarea; refresco?: number }) {
+  const { lista, error } = useLista<Actividad>(() => api.actividadTarea(t.id), [t.id, t.version, t.checklistHechos, (t.etiquetasIds ?? []).join(), refresco]);
   return (
     <section aria-labelledby="titulo-historial">
       <h3 id="titulo-historial" className="text-sm font-semibold mb-2 inline-flex items-center gap-1.5"><IconoActividad size={16} />Historial</h3>

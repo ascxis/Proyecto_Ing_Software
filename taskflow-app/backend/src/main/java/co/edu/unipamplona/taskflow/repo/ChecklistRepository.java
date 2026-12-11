@@ -22,6 +22,9 @@ public interface ChecklistRepository extends JpaRepository<ChecklistItem, Long> 
     @Query("select c from ChecklistItem c where c.id = :id")
     Optional<ChecklistItem> buscarParaEditar(Long id);
 
+    @Query("select c.tarea.id from ChecklistItem c where c.id = :id")
+    Long tareaDe(Long id);
+
     @Query("select coalesce(max(c.orden), 0) from ChecklistItem c where c.tarea.id = :tareaId")
     int ultimoOrden(Long tareaId);
 

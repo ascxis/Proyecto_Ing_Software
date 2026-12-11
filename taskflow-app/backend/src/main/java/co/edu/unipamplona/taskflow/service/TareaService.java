@@ -149,12 +149,14 @@ public class TareaService {
 
     @Transactional
     public TareaDto reemplazarEtiquetas(Long uid, Long tid, EtiquetasTareaReq req) {
+        // Orden de bloqueo tarea → proyecto, el mismo que sigue cambiarEstado (fila de la tarea y luego la FK de
+        // actividades hacia el proyecto): con el orden inverso ambas transacciones podían interbloquearse.
+        if (tareas.bloquear(tid) == null)
+            throw new ReglaNegocioException(ReglaNegocioException.Tipo.NO_ENCONTRADA, "Tarea no encontrada");
         Tarea tarea = cargar(tid, uid);
         Proyecto proyecto = tarea.getProyecto();
         ProyectoService.exigirCreador(proyecto, uid, "puede cambiar las etiquetas de la tarea");
         proyectos.bloquear(proyecto.getId());
-        if (tareas.bloquear(tid) == null)
-            throw new ReglaNegocioException(ReglaNegocioException.Tipo.NO_ENCONTRADA, "Tarea no encontrada");
 
         if (req.etiquetasIds() == null) throw etiquetasInvalidas();
         Set<Long> ids = new LinkedHashSet<>();

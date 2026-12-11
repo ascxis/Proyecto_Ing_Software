@@ -15,6 +15,7 @@ export function TareaPanel({ c, id, onClose }: { c: Ctx; id: string; onClose: ()
   // Versión de la tarea al abrir el formulario: se envía con el borrador para que una recarga intermedia no oculte un conflicto.
   const [editando, setEditando] = useState<number | null>(null);
   const [etiquetando, setEtiquetando] = useState(false);
+  const [cambios, setCambios] = useState(0);   // comentarios/adjuntos: el historial se vuelve a pedir
   if (!t) {
     return (
       <div className="fixed inset-0 z-40 bg-black/30 flex justify-end" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -69,9 +70,9 @@ export function TareaPanel({ c, id, onClose }: { c: Ctx; id: string; onClose: ()
             {!esAsignado && <p className="text-xs text-gray-600 mt-1">Solo la persona asignada puede cambiar el estado.</p>}</div>
           <div><h3 className="text-sm font-semibold mb-1">Descripción</h3><p className="text-sm text-gray-700 whitespace-pre-wrap break-words">{t.descripcion || <span className="text-gray-500">Sin descripción.</span>}</p></div>
           <Checklist c={c} t={t} puedeEditar={esCreador || esAsignado} />
-          <Adjuntos c={c} tareaId={t.id} esCreador={esCreador} />
-          <Comentarios c={c} tareaId={t.id} />
-          <HistorialTarea t={t} />
+          <Adjuntos c={c} tareaId={t.id} esCreador={esCreador} onCambio={() => setCambios((n) => n + 1)} />
+          <Comentarios c={c} tareaId={t.id} onCambio={() => setCambios((n) => n + 1)} />
+          <HistorialTarea t={t} refresco={cambios} />
         </div>
       </div>
       {etiquetando && p && <SelectorEtiquetas c={c} t={t} proyecto={p} onClose={() => setEtiquetando(false)} />}
@@ -88,14 +89,14 @@ function useCarga<T>(cargar: () => Promise<T[]>, deps: unknown[]) {
   return { lista, error, recargar };
 }
 
-function Comentarios({ c, tareaId }: { c: Ctx; tareaId: string }) {
+function Comentarios({ c, tareaId, onCambio }: { c: Ctx; tareaId: string; onCambio?: () => void }) {
   const { lista, error, recargar } = useCarga<Comentario>(() => api.comentarios(tareaId), [tareaId]);
   const [texto, setTexto] = useState(''); const [enviando, setEnviando] = useState(false);
   async function enviar(e: FormEvent) {
     e.preventDefault(); const limpio = texto.trim(); if (!limpio || enviando) return;
     if (limpio.length > 2000) { c.aviso('El comentario admite como máximo 2000 caracteres', true); return; }
     setEnviando(true);
-    try { await api.comentar(tareaId, limpio); setTexto(''); await recargar(); } catch (err) { c.aviso(mensajeError(err), true); } finally { setEnviando(false); }
+    try { await api.comentar(tareaId, limpio); setTexto(''); await recargar(); onCambio?.(); } catch (err) { c.aviso(mensajeError(err), true); } finally { setEnviando(false); }
   }
   async function eliminar(co: Comentario) {
     if (!(await c.confirmar({ titulo: 'Eliminar comentario', mensaje: 'El comentario se eliminará para todos.', accion: 'Eliminar' }))) return;
@@ -121,7 +122,7 @@ function Comentarios({ c, tareaId }: { c: Ctx; tareaId: string }) {
   );
 }
 
-function Adjuntos({ c, tareaId, esCreador }: { c: Ctx; tareaId: string; esCreador: boolean }) {
+function Adjuntos({ c, tareaId, esCreador, onCambio }: { c: Ctx; tareaId: string; esCreador: boolean; onCambio?: () => void }) {
   const { lista, error, recargar } = useCarga<Adjunto>(() => api.adjuntos(tareaId), [tareaId]);
   const [subiendo, setSubiendo] = useState(false); const [arrastrando, setArrastrando] = useState(false);
   const [vista, setVista] = useState<{ url: string; nombre: string } | null>(null);
@@ -136,7 +137,7 @@ function Adjuntos({ c, tareaId, esCreador }: { c: Ctx; tareaId: string; esCreado
       try { await api.subirAdjunto(tareaId, a); c.aviso(`«${a.name}» adjuntado`); } catch (err) { c.aviso(mensajeError(err), true); } finally { setSubiendo(false); }
     }
     if (input.current) input.current.value = '';
-    await recargar();
+    await recargar(); onCambio?.();
   }
   async function descargar(a: Adjunto, ver = false) {
     try {
@@ -150,7 +151,7 @@ function Adjuntos({ c, tareaId, esCreador }: { c: Ctx; tareaId: string; esCreado
   }
   async function eliminar(a: Adjunto) {
     if (!(await c.confirmar({ titulo: 'Eliminar adjunto', mensaje: <>Se eliminará «{a.nombre}». Esta acción no se puede deshacer.</>, accion: 'Eliminar' }))) return;
-    try { await api.eliminarAdjunto(a.id); await recargar(); c.aviso('Adjunto eliminado'); } catch (err) { c.aviso(mensajeError(err), true); }
+    try { await api.eliminarAdjunto(a.id); await recargar(); onCambio?.(); c.aviso('Adjunto eliminado'); } catch (err) { c.aviso(mensajeError(err), true); }
   }
   const soltar = (e: DragEvent) => { e.preventDefault(); setArrastrando(false); if (e.dataTransfer.files.length) subir(e.dataTransfer.files); };
   return (

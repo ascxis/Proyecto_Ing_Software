@@ -39,11 +39,12 @@ public class ChecklistService {
 
     @Transactional
     public ChecklistItemDto crear(Long uid, Long tareaId, ChecklistReq req) {
+        // Se bloquea la tarea ANTES de comprobar el permiso: así una reasignación concurrente no deja al asignado
+        // anterior añadir pasos, y además se serializan el conteo y el orden de las altas de una misma tarea.
+        if (tareas.bloquear(tareaId) == null) throw new ReglaNegocioException(NO_ENCONTRADA, "Tarea no encontrada");
         Tarea tarea = acceso.cargar(tareaId, uid);
         exigirEditor(tarea, uid);
         String texto = validarTexto(req.texto());
-        // Serializa el conteo y la asignación de orden para altas de una misma tarea.
-        if (tareas.bloquear(tareaId) == null) throw new ReglaNegocioException(NO_ENCONTRADA, "Tarea no encontrada");
         if (pasos.countByTareaId(tareaId) >= 50)
             throw new ReglaNegocioException(CONFLICTO, "El checklist admite hasta 50 pasos por tarea");
         return Mapeo.paso(pasos.save(new ChecklistItem(tarea, texto, pasos.ultimoOrden(tareaId) + 1)));
@@ -70,10 +71,12 @@ public class ChecklistService {
     public void eliminar(Long uid, Long id) { pasos.delete(cargarParaEditar(uid, id)); }
 
     private ChecklistItem cargarParaEditar(Long uid, Long id) {
-        ChecklistItem paso = pasos.buscarParaEditar(id)
+        Long tareaId = pasos.tareaDe(id);
+        if (tareaId == null || tareas.bloquear(tareaId) == null) throw new ReglaNegocioException(NO_ENCONTRADA, "Paso no encontrado");
+        // Con la tarea bloqueada, el permiso se evalúa sobre la asignación vigente (no cambia hasta el commit).
+        exigirEditor(acceso.cargar(tareaId, uid), uid);
+        return pasos.buscarParaEditar(id)
                 .orElseThrow(() -> new ReglaNegocioException(NO_ENCONTRADA, "Paso no encontrado"));
-        exigirEditor(acceso.cargar(paso.getTarea().getId(), uid), uid);
-        return paso;
     }
 
     private static void exigirEditor(Tarea tarea, Long uid) {
