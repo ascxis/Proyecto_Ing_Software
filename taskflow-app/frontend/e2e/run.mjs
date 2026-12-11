@@ -22,7 +22,7 @@ async function entrar(page, correo, clave) {
   await page.goto(BASE); await page.getByLabel('Correo electrónico').fill(correo); await page.getByLabel('Contraseña').fill(clave);
   await page.getByRole('button', { name: 'Iniciar sesión' }).last().click(); await page.getByRole('navigation').waitFor();
 }
-const abrirP1 = async (page) => { await page.getByRole('button', { name: 'Proyectos' }).click(); await page.getByText('Sistema Web Universidad').first().click(); await page.getByText('Tablero de tareas').waitFor(); };
+const abrirP1 = async (page) => { await page.getByRole('button', { name: 'Proyectos', exact: true }).click(); await page.getByText('Sistema Web Universidad').first().click(); await page.getByText('Tablero de tareas').waitFor(); };
 
 await caso('E2E-01 inicio de sesión con clave incorrecta muestra error y no entra', async (page) => {
   await page.goto(BASE); await page.getByLabel('Correo electrónico').fill('admin@gmail.com'); await page.getByLabel('Contraseña').fill('mala');
@@ -95,7 +95,7 @@ await caso('E2E-12 RN-04: no se elimina un proyecto con tareas sin completar (40
 await caso('E2E-13 sin token la API responde 401', async () => { assert.equal((await api('GET', '/api/proyectos')).status, 401); });
 await caso('E2E-14 el creador crea una tarea asignada desde la interfaz y aparece en Pendiente', async (page) => {
   await entrar(page, 'admin@gmail.com', 'admin123'); await abrirP1(page);
-  await page.getByRole('button', { name: '+ Nueva tarea' }).click();
+  await page.getByRole('button', { name: 'Nueva tarea' }).click();
   await page.getByLabel('Título').fill('Redactar manual'); await page.getByLabel('Asignar a').selectOption('u3');
   await page.getByRole('button', { name: 'Crear tarea' }).click();
   await page.getByRole('region', { name: 'Pendiente' }).getByText('Redactar manual').waitFor();
@@ -103,7 +103,7 @@ await caso('E2E-14 el creador crea una tarea asignada desde la interfaz y aparec
 await caso('E2E-15 XSS: un título con HTML malicioso se muestra como texto y no ejecuta código', async (page) => {
   const malicioso = '<img src=x onerror="window.__xss=1">';
   await entrar(page, 'admin@gmail.com', 'admin123'); await abrirP1(page);
-  await page.getByRole('button', { name: '+ Nueva tarea' }).click();
+  await page.getByRole('button', { name: 'Nueva tarea' }).click();
   await page.getByLabel('Título').fill(malicioso);
   await page.getByRole('button', { name: 'Crear tarea' }).click();
   await page.getByRole('region', { name: 'Pendiente' }).getByText(malicioso, { exact: true }).waitFor();   // visible como texto literal
@@ -129,7 +129,7 @@ await caso('E2E-17 un correo ya registrado con otra contraseña informa «ya reg
 
 await caso('E2E-18 título de 256 caracteres: la interfaz muestra un error recuperable, conserva el formulario y con 255 crea la tarea', async (page) => {
   await entrar(page, 'admin@gmail.com', 'admin123'); await abrirP1(page);
-  await page.getByRole('button', { name: '+ Nueva tarea' }).click();
+  await page.getByRole('button', { name: 'Nueva tarea' }).click();
   await page.getByLabel('Título').fill('a'.repeat(256));
   await page.getByRole('button', { name: 'Crear tarea' }).click();
   await page.getByRole('status').waitFor(); assert.match(await page.getByRole('status').innerText(), /máximo 255/);
@@ -137,6 +137,108 @@ await caso('E2E-18 título de 256 caracteres: la interfaz muestra un error recup
   await page.getByLabel('Título').fill('b'.repeat(255));
   await page.getByRole('button', { name: 'Crear tarea' }).click();
   await page.getByRole('region', { name: 'Pendiente' }).getByText('b'.repeat(255)).waitFor();
+});
+
+/* ---------- TaskFlow Pro (10-dic-2026) ---------- */
+const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a5f5e4f50000000049454e44ae426082', 'hex');
+const abrirTarea = async (page, titulo) => { await page.getByRole('button', { name: titulo, exact: true }).click(); await page.getByRole('dialog').waitFor(); };
+
+await caso('E2E-19 eliminar una tarea pide confirmación: Cancelar la conserva y Eliminar la borra', async (page) => {
+  await entrar(page, 'admin@gmail.com', 'admin123'); await abrirP1(page);
+  await page.getByRole('button', { name: 'Eliminar Pruebas de usabilidad' }).click();
+  await page.getByRole('alertdialog').waitFor();
+  await page.getByRole('button', { name: 'Cancelar' }).click();
+  assert.equal(await page.getByRole('region', { name: 'Pendiente' }).getByTestId('tarea').count(), 2, 'cancelar no borra');
+  await page.getByRole('button', { name: 'Eliminar Pruebas de usabilidad' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar tarea' }).click();
+  await page.getByRole('status').filter({ hasText: 'Tarea eliminada' }).waitFor();
+  assert.equal(await page.getByRole('region', { name: 'Pendiente' }).getByTestId('tarea').count(), 1);
+});
+await caso('E2E-20 el creador edita una tarea desde el panel de detalle; una edición con versión vieja devuelve 409', async (page) => {
+  await entrar(page, 'admin@gmail.com', 'admin123'); await abrirP1(page);
+  await abrirTarea(page, 'Pruebas de usabilidad');
+  await page.getByRole('dialog').getByRole('button', { name: 'Editar' }).click();
+  await page.getByLabel('Título').fill('Pruebas con usuarios reales');
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await page.getByRole('status').filter({ hasText: 'Tarea actualizada' }).waitFor();
+  await page.getByRole('dialog').getByRole('heading', { name: 'Pruebas con usuarios reales' }).waitFor();
+  const tok = await login('admin@gmail.com', 'admin123');
+  assert.equal((await api('PUT', '/api/tareas/t4', { titulo: 'Vieja', version: 0 }, tok)).status, 409);
+});
+await caso('E2E-21 comentarios: se publican en el panel y avisan a la persona asignada', async (page) => {
+  await entrar(page, 'admin@gmail.com', 'admin123'); await abrirP1(page);
+  await abrirTarea(page, 'Desarrollar módulo de proyectos');                      // asignada a Ronald
+  await page.getByLabel('Escribe un comentario').fill('¿Cómo vas con el CRUD?');
+  await page.getByRole('button', { name: 'Comentar' }).click();
+  await page.getByTestId('comentario').filter({ hasText: '¿Cómo vas con el CRUD?' }).waitFor();
+  const tok = await login('ronald@unipamplona.edu.co', '1234');
+  assert.ok((await api('GET', '/api/notificaciones', null, tok)).data.some((n) => /comentó en "Desarrollar módulo de proyectos"/.test(n.mensaje)));
+});
+await caso('E2E-22 adjuntos: se sube una imagen, se lista y se rechaza un archivo no permitido', async (page) => {
+  await entrar(page, 'admin@gmail.com', 'admin123'); await abrirP1(page);
+  await abrirTarea(page, 'Pruebas de usabilidad');
+  await page.getByLabel('Adjuntar archivo').setInputFiles({ name: 'captura.png', mimeType: 'image/png', buffer: PNG });
+  await page.getByTestId('adjunto').filter({ hasText: 'captura.png' }).waitFor();
+  await page.getByLabel('Adjuntar archivo').setInputFiles({ name: 'virus.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('MZ fake') });
+  await page.getByRole('status').filter({ hasText: 'Tipo de archivo no permitido' }).waitFor();
+  assert.equal(await page.getByTestId('adjunto').count(), 1);
+});
+await caso('E2E-23 búsqueda y filtros en Tareas: buscar «react» deja una sola tarea', async (page) => {
+  await entrar(page, 'admin@gmail.com', 'admin123');
+  await page.getByRole('button', { name: 'Tareas', exact: true }).click();
+  await page.getByLabel('Buscar tareas').fill('react');
+  await page.getByText('1 de 6 tareas').waitFor();
+  await page.getByRole('cell', { name: 'Configurar React Native' }).waitFor();
+  await page.getByLabel('Buscar tareas').fill('');
+  await page.getByLabel('Filtrar por prioridad').selectOption('ALTA');
+  await page.getByText('3 de 6 tareas').waitFor();
+});
+await caso('E2E-24 la URL conserva la vista: recargar el detalle del proyecto no vuelve al inicio', async (page) => {
+  await entrar(page, 'admin@gmail.com', 'admin123'); await abrirP1(page);
+  assert.match(page.url(), /#\/proyectos\/p1$/);
+  await page.reload(); await page.getByText('Tablero de tareas').waitFor();   // sesión y vista restauradas
+  await page.goBack(); await page.getByText('Mis proyectos').waitFor();
+});
+await caso('E2E-25 perfil: cambiar el nombre y la contraseña; luego se entra con la nueva', async (page) => {
+  await entrar(page, 'juan@unipamplona.edu.co', '1234');
+  await page.getByRole('button', { name: 'Mi perfil' }).first().click();
+  await page.getByLabel('Nombre').fill('Juan M. Beltrán'); await page.getByRole('button', { name: 'Guardar perfil' }).click();
+  await page.getByRole('status').filter({ hasText: 'Perfil actualizado' }).waitFor();
+  await page.getByLabel('Contraseña actual').fill('1234'); await page.getByLabel('Nueva contraseña', { exact: true }).fill('nueva123'); await page.getByLabel('Repite la nueva contraseña').fill('nueva123');
+  await page.getByRole('button', { name: 'Cambiar contraseña' }).click();
+  await page.getByRole('status').filter({ hasText: 'Contraseña cambiada' }).waitFor();
+  assert.equal((await api('POST', '/api/auth/login', { correo: 'juan@unipamplona.edu.co', clave: 'nueva123' })).status, 200);
+});
+await caso('E2E-26 notificaciones: «Marcar todas como leídas» quita el contador', async (page) => {
+  const tok = await login('ronald@unipamplona.edu.co', '1234');
+  await api('PATCH', '/api/tareas/t2/estado', { estado: 'COMPLETADA', version: 0 }, tok);
+  await entrar(page, 'admin@gmail.com', 'admin123');
+  assert.equal(await page.getByTestId('badge-notifs').innerText(), '2');
+  await page.getByRole('button', { name: 'Notificaciones' }).click();
+  await page.getByRole('button', { name: 'Marcar todas como leídas' }).click();
+  await page.getByTestId('badge-notifs').waitFor({ state: 'detached' });
+});
+await caso('E2E-27 límite de intentos: tras 5 claves incorrectas el login responde 429 y la interfaz lo explica', async (page) => {
+  for (let i = 0; i < 5; i++) assert.equal((await api('POST', '/api/auth/login', { correo: 'juan@unipamplona.edu.co', clave: 'mala' + i })).status, 401);
+  await page.goto(BASE); await page.getByLabel('Correo electrónico').fill('juan@unipamplona.edu.co'); await page.getByLabel('Contraseña').fill('1234');
+  await page.getByRole('button', { name: 'Iniciar sesión' }).last().click();
+  await page.getByRole('alert').waitFor(); assert.match(await page.getByRole('alert').innerText(), /Demasiados intentos/);
+});
+await caso('E2E-28 celular (390 px): menú inferior, tareas como tarjetas y sin desplazamiento horizontal', async (page) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await entrar(page, 'admin@gmail.com', 'admin123');
+  await page.getByRole('navigation', { name: 'Principal móvil' }).getByRole('button', { name: 'Tareas' }).click();
+  await page.getByRole('list', { name: 'Tareas' }).waitFor();
+  assert.equal(await page.locator('table').isVisible(), false, 'la tabla no se muestra en celular');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'hay desplazamiento horizontal');
+});
+await caso('E2E-29 accesibilidad: Escape cierra el panel de tarea y el foco vuelve al botón que lo abrió', async (page) => {
+  await entrar(page, 'admin@gmail.com', 'admin123'); await abrirP1(page);
+  const boton = page.getByRole('button', { name: 'Pruebas de usabilidad', exact: true });
+  await boton.click(); await page.getByRole('dialog').waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.equal(await boton.evaluate((b) => b === document.activeElement), true, 'el foco no volvió al botón');
 });
 
 await browser.close(); srv.kill();

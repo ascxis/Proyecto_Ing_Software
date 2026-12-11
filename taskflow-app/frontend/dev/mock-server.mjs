@@ -12,7 +12,8 @@ let seq = 100;
 const nid = (p) => p + (++seq);
 const hash = (s) => crypto.createHash('sha256').update('salt:' + s).digest('hex');
 
-const db = { usuarios: [], proyectos: [], tareas: [], notifs: [] };
+const db = { usuarios: [], proyectos: [], tareas: [], notifs: [], comentarios: [], adjuntos: [] };
+const fallos = new Map();   // límite de intentos de login por correo (espejo de LimiteIntentos)
 function seed() {
   db.usuarios = [
     { id: 'u1', nombre: 'Administrador', correo: 'admin@gmail.com', clave: hash('admin123'), cargo: 'Project Manager' },
@@ -33,6 +34,7 @@ function seed() {
     t('t6', 'p2', 'Configurar React Native', 'Inicializar proyecto y dependencias', 'MEDIA', 'COMPLETADA', 'u3', '2026-10-25'),
   ];
   db.notifs = [{ id: 'n1', destinatarioId: 'u1', mensaje: 'Bienvenido a TaskFlow', fecha: Date.now(), leida: false }];
+  db.comentarios = []; db.adjuntos = []; fallos.clear();
 }
 seed();
 
@@ -54,7 +56,31 @@ function vista(p) {
 }
 const err = (res, code, msg) => send(res, code, { error: msg });
 const send = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(body === undefined ? '' : JSON.stringify(body)); };
-const body = (req) => new Promise((r) => { let d = ''; req.on('data', (c) => (d += c)); req.on('end', () => { try { r(d ? JSON.parse(d) : {}); } catch { r({}); } }); });
+const crudo = (req) => new Promise((r) => { const partes = []; req.on('data', (c) => partes.push(c)); req.on('end', () => r(Buffer.concat(partes))); });
+const body = async (req) => { const d = (await crudo(req)).toString('utf8'); try { return d ? JSON.parse(d) : {}; } catch { return {}; } };
+/** Multipart mínimo: devuelve { nombre, contenido } del campo «archivo». */
+async function archivoDe(req) {
+  const m = (req.headers['content-type'] || '').match(/boundary=(?:"([^"]+)"|([^;]+))/); if (!m) return null;
+  const limite = Buffer.from('--' + (m[1] || m[2])), datos = await crudo(req);
+  let i = datos.indexOf(limite);
+  while (i !== -1) {
+    const fin = datos.indexOf(limite, i + limite.length); if (fin === -1) break;
+    const parte = datos.subarray(i + limite.length + 2, fin - 2), sep = parte.indexOf('\r\n\r\n');
+    const cab = parte.subarray(0, sep).toString('utf8');
+    if (/name="archivo"/.test(cab)) return { nombre: (cab.match(/filename="([^"]*)"/) || [])[1] || 'archivo', contenido: parte.subarray(sep + 4) };
+    i = fin;
+  }
+  return null;
+}
+/** Detección por firma, como TipoArchivo del backend (versión resumida para pruebas). */
+function tipoDe(nombre, b) {
+  const ext = (nombre.split('.').pop() || '').toLowerCase(), empieza = (h) => b.subarray(0, h.length).equals(Buffer.from(h));
+  if (empieza([0x89, 0x50, 0x4e, 0x47])) return 'image/png';
+  if (empieza([0xff, 0xd8, 0xff])) return 'image/jpeg';
+  if (b.subarray(0, 4).toString() === '%PDF') return 'application/pdf';
+  if (['txt', 'csv', 'md'].includes(ext) && !b.includes(0)) return 'text/plain;charset=utf-8';
+  return null;
+}
 const ESTADOS = ['PENDIENTE', 'EN_PROCESO', 'COMPLETADA'];
 const NOMBRE_ESTADO = { PENDIENTE: 'pendiente', EN_PROCESO: 'en proceso', COMPLETADA: 'completada' };
 
@@ -74,12 +100,28 @@ async function api(req, res, url) {
     return send(res, 201, { token: sign(u), usuario: pub(u) });
   }
   if (p === '/api/auth/login' && m === 'POST') {
-    const b = await body(req); const u = db.usuarios.find((x) => x.correo.toLowerCase() === (b.correo || '').toLowerCase());
-    if (!u || u.clave !== hash(b.clave || '')) return err(res, 401, 'Correo o contraseña incorrectos');
+    const b = await body(req); const clave = (b.correo || '').trim().toLowerCase(), u = db.usuarios.find((x) => x.correo.toLowerCase() === clave);
+    if ((fallos.get(clave) || 0) >= 5) return err(res, 429, 'Demasiados intentos fallidos. Espera 15 min antes de volver a intentarlo.');
+    if (!u || u.clave !== hash(b.clave || '')) { fallos.set(clave, (fallos.get(clave) || 0) + 1); return err(res, 401, 'Correo o contraseña incorrectos'); }
+    fallos.delete(clave);
     return send(res, 200, { token: sign(u), usuario: pub(u) });
   }
   const me = auth(req); if (!me) return err(res, 401, 'No autenticado');
   if (p === '/api/usuarios' && m === 'GET') return send(res, 200, db.usuarios.map(pub));
+  if (p === '/api/usuarios/me' && m === 'GET') return send(res, 200, pub(me));
+  if (p === '/api/usuarios/me' && m === 'PUT') {
+    const b = await body(req); const nombre = (b.nombre || '').trim(), cargo = (b.cargo || '').trim();
+    if (!nombre || nombre.length > 100) return err(res, 400, 'El nombre es obligatorio (máximo 100 caracteres)');
+    if (cargo.length > 100) return err(res, 400, 'El cargo admite como máximo 100 caracteres');
+    Object.assign(me, { nombre, cargo }); return send(res, 200, pub(me));
+  }
+  if (p === '/api/usuarios/me/clave' && m === 'PUT') {
+    const b = await body(req);
+    if (me.clave !== hash(b.actual || '')) return err(res, 400, 'La contraseña actual no es correcta');
+    if ((b.nueva || '').length < 6) return err(res, 400, 'La contraseña debe tener al menos 6 caracteres');
+    if (b.nueva === b.actual) return err(res, 400, 'La nueva contraseña debe ser distinta de la actual');
+    me.clave = hash(b.nueva); return send(res, 204);
+  }
   if (p === '/api/proyectos' && m === 'GET') return send(res, 200, db.proyectos.filter((x) => esMiembro(x, me.id)).map(vista));
   if (p === '/api/proyectos' && m === 'POST') {
     const b = await body(req); if (!b.nombre) return err(res, 400, 'El nombre es obligatorio');
@@ -92,6 +134,11 @@ async function api(req, res, url) {
     if (!esMiembro(pr, me.id)) return err(res, 403, 'No perteneces a este proyecto');
     const esCreador = pr.creadorId === me.id;
     if (seg.length === 3 && m === 'GET') return send(res, 200, vista(pr));
+    if (seg.length === 3 && m === 'PUT') {
+      if (!esCreador) return err(res, 403, 'Solo el creador puede editar el proyecto'); const b = await body(req);
+      const nombre = (b.nombre || '').trim(); if (!nombre || nombre.length > 255) return err(res, 400, 'El nombre es obligatorio (máximo 255 caracteres)');
+      Object.assign(pr, { nombre, descripcion: (b.descripcion || '').trim(), fechaLimite: b.fechaLimite || '' }); return send(res, 200, vista(pr));
+    }
     if (seg.length === 3 && m === 'DELETE') {
       if (!esCreador) return err(res, 403, 'Solo el creador puede eliminar el proyecto');
       if (db.tareas.some((t) => t.proyectoId === pr.id && t.estado !== 'COMPLETADA')) return err(res, 409, 'No se puede eliminar un proyecto con tareas sin completar (RN-04)');
@@ -135,13 +182,44 @@ async function api(req, res, url) {
     }
     if (seg.length === 3 && m === 'PUT') {
       if (pr.creadorId !== me.id) return err(res, 403, 'Solo el creador del proyecto puede editar tareas'); const b = await body(req);
+      if (b.version != null && b.version !== t.version) return err(res, 409, 'La tarea fue modificada por otra persona; recarga e intenta de nuevo');
+      if (b.titulo != null) { b.titulo = String(b.titulo).trim(); if (!b.titulo) return err(res, 400, 'El título es obligatorio'); if (b.titulo.length > 255) return err(res, 400, 'El título admite como máximo 255 caracteres'); }
       if (b.asignadoId && !esMiembro(pr, b.asignadoId)) return err(res, 400, 'Solo se puede asignar a un miembro del proyecto (RN-01)');
       const antes = t.asignadoId; Object.assign(t, { titulo: b.titulo ?? t.titulo, descripcion: b.descripcion ?? t.descripcion, prioridad: b.prioridad ?? t.prioridad, fechaLimite: b.fechaLimite ?? t.fechaLimite, asignadoId: b.asignadoId === undefined ? t.asignadoId : (b.asignadoId || null) }); t.version++;
       if (t.asignadoId && t.asignadoId !== antes) notificar(t.asignadoId, `Se te asignó la tarea "${t.titulo}" en ${pr.nombre}`);
       return send(res, 200, t);
     }
-    if (seg.length === 3 && m === 'DELETE') { if (pr.creadorId !== me.id) return err(res, 403, 'Solo el creador del proyecto puede eliminar tareas'); db.tareas = db.tareas.filter((x) => x !== t); return send(res, 204); }
+    if (seg.length === 3 && m === 'DELETE') { if (pr.creadorId !== me.id) return err(res, 403, 'Solo el creador del proyecto puede eliminar tareas'); db.tareas = db.tareas.filter((x) => x !== t); db.comentarios = db.comentarios.filter((c) => c.tareaId !== t.id); db.adjuntos = db.adjuntos.filter((a) => a.tareaId !== t.id); return send(res, 204); }
+    if (seg[3] === 'comentarios' && m === 'GET') return send(res, 200, db.comentarios.filter((c) => c.tareaId === t.id));
+    if (seg[3] === 'comentarios' && m === 'POST') {
+      const b = await body(req); const texto = (b.texto || '').trim();
+      if (!texto || texto.length > 2000) return err(res, 400, 'El comentario debe tener entre 1 y 2000 caracteres');
+      const c = { id: nid('c'), tareaId: t.id, autorId: me.id, autorNombre: me.nombre, texto, creadoEn: Date.now() }; db.comentarios.push(c);
+      [...new Set([t.asignadoId, pr.creadorId])].filter((d) => d && d !== me.id).forEach((d) => notificar(d, `${me.nombre} comentó en "${t.titulo}"`));
+      return send(res, 201, c);
+    }
+    if (seg[3] === 'adjuntos' && m === 'GET') return send(res, 200, db.adjuntos.filter((a) => a.tareaId === t.id).map(({ contenido, ...a }) => a).reverse());
+    if (seg[3] === 'adjuntos' && m === 'POST') {
+      const f = await archivoDe(req); if (!f || f.contenido.length === 0) return err(res, 400, 'Falta el archivo');
+      if (f.contenido.length > 5 * 1024 * 1024) return err(res, 400, 'El archivo supera 5 MB');
+      const tipo = tipoDe(f.nombre, f.contenido); if (!tipo) return err(res, 400, 'Tipo de archivo no permitido');
+      const nombre = f.nombre.split(/[\\/]/).pop().trim() || 'archivo';
+      const a = { id: nid('a'), tareaId: t.id, nombre, tipo, tamano: f.contenido.length, subidoPorId: me.id, subidoPorNombre: me.nombre, creadoEn: Date.now(), contenido: f.contenido };
+      db.adjuntos.push(a); const { contenido, ...meta } = a; return send(res, 201, meta);
+    }
   }
+  if (seg[1] === 'comentarios' && seg[2] && m === 'DELETE') {
+    const c = db.comentarios.find((x) => x.id === seg[2]); if (!c) return err(res, 404, 'Comentario no encontrado');
+    if (c.autorId !== me.id) return err(res, 403, 'Solo el autor puede eliminar su comentario');
+    db.comentarios = db.comentarios.filter((x) => x !== c); return send(res, 204);
+  }
+  if (seg[1] === 'adjuntos' && seg[2]) {
+    const a = db.adjuntos.find((x) => x.id === seg[2]); const t = a && db.tareas.find((x) => x.id === a.tareaId); const pr = t && db.proyectos.find((x) => x.id === t.proyectoId);
+    if (!a || !pr || !esMiembro(pr, me.id)) return err(res, 404, 'Adjunto no encontrado');
+    if (seg[3] === 'contenido' && m === 'GET') { res.writeHead(200, { 'Content-Type': a.tipo, 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(a.nombre)}`, 'X-Content-Type-Options': 'nosniff' }); return res.end(a.contenido); }
+    if (seg.length === 3 && m === 'DELETE') { if (a.subidoPorId !== me.id && pr.creadorId !== me.id) return err(res, 403, 'Solo quien lo subió o el creador del proyecto puede eliminarlo'); db.adjuntos = db.adjuntos.filter((x) => x !== a); return send(res, 204); }
+  }
+  if (p === '/api/notificaciones/leer-todas' && m === 'POST') { db.notifs.forEach((n) => { if (n.destinatarioId === me.id) n.leida = true; }); return send(res, 204); }
   if (p === '/api/notificaciones' && m === 'GET') return send(res, 200, db.notifs.filter((n) => n.destinatarioId === me.id).slice(0, 20));
   if (seg[1] === 'notificaciones' && seg[3] === 'leer' && m === 'POST') { const n = db.notifs.find((x) => x.id === seg[2] && x.destinatarioId === me.id); if (!n) return err(res, 404, 'No encontrada'); n.leida = true; return send(res, 200, n); }
   return err(res, 404, 'Ruta no encontrada');
