@@ -29,26 +29,38 @@ export function App() {
   const [intentos, setIntentos] = useState(0);
   const [yo, setYo] = useState<Usuario | null>(null);
   const [usuarios, setUsuarios] = useState<Usuario[]>([]); const [proyectos, setProyectos] = useState<Proyecto[]>([]); const [tareas, setTareas] = useState<Tarea[]>([]);
-  const [cargado, setCargado] = useState(false);
+  const [cargado, setCargado] = useState(false); const [falloCarga, setFalloCarga] = useState(false);
   const [notifs, setNotifs] = useState<Notificacion[]>([]); const [verNotifs, setVerNotifs] = useState(false);
   const [toast, setToast] = useState<{ m: string; error: boolean } | null>(null);
   const [pedido, setPedido] = useState<(PedidoConfirmacion & { resolver: (ok: boolean) => void }) | null>(null);
   const ruta = useRuta();
   const temporizador = useRef<number>();
+  const sesion = useRef(0);   // cambia al cerrar sesión: las respuestas de la sesión anterior se descartan
 
-  const salir = useCallback(() => { setToken(null); setYo(null); setCargado(false); setFase('login'); navegar('', true); }, []);
+  const salir = useCallback(() => {
+    sesion.current++; setToken(null); setYo(null); setCargado(false); setFalloCarga(false);
+    setUsuarios([]); setProyectos([]); setTareas([]); setNotifs([]); setVerNotifs(false); setFase('login'); navegar('', true);
+  }, []);
   const aviso = useCallback((m: string, error = false) => { setToast({ m, error }); window.clearTimeout(temporizador.current); temporizador.current = window.setTimeout(() => setToast(null), error ? 6000 : 3500); }, []);
   const confirmar = useCallback((p: PedidoConfirmacion) => new Promise<boolean>((resolver) => setPedido({ ...p, resolver })), []);
-  const cargarNotifs = useCallback(async () => { try { setNotifs(await api.notificaciones()); } catch { /* no es crítico */ } }, []);
+  const cargarNotifs = useCallback(async () => {
+    const s = sesion.current;
+    try { const n = await api.notificaciones(); if (s === sesion.current) setNotifs(n); } catch { /* no es crítico */ }
+  }, []);
   const recargar = useCallback(async () => {
+    const s = sesion.current;
+    cargarNotifs();   // aparte: si fallan los avisos, el resto de los datos se muestra igual
     try {
-      const [u, p, t, n] = await Promise.all([api.usuarios(), api.proyectos(), api.tareas(), api.notificaciones()]);
-      setUsuarios(u); setProyectos(p); setTareas(t); setNotifs(n); setCargado(true);
+      const [u, p, t] = await Promise.all([api.usuarios(), api.proyectos(), api.tareas()]);
+      if (s !== sesion.current) return;
+      setUsuarios(u); setProyectos(p); setTareas(t); setCargado(true); setFalloCarga(false);
     } catch (err) {
+      if (s !== sesion.current) return;
       if (err instanceof ApiError && err.status === 401) { salir(); aviso('Tu sesión expiró. Inicia sesión de nuevo.', true); return; }
+      setFalloCarga(true);
       aviso('No se pudieron cargar los datos. Si el servidor estaba dormido, inténtalo en unos segundos.', true);
     }
-  }, [aviso, salir]);
+  }, [aviso, salir, cargarNotifs]);
 
   // Restaurar la sesión: un 401 la cierra; cualquier otro fallo (API dormida, red) conserva el token y reintenta.
   const restaurar = useCallback(async () => {
@@ -85,7 +97,7 @@ export function App() {
   if (fase === 'login' || !yo) return <Login onLogin={(u) => { setYo(u); setCargado(false); setFase('lista'); }} />;
 
   const abrirTarea = (id: string) => navegar(conParametro('tarea', id));
-  const ctx: Ctx = { yo, setYo, usuarios, proyectos, tareas, cargado, recargar, aviso, confirmar, abrirTarea };
+  const ctx: Ctx = { yo, setYo, usuarios, proyectos, tareas, cargado, falloCarga, recargar, aviso, confirmar, abrirTarea };
   const vista = VISTAS.includes(ruta.vista) ? ruta.vista : 'dashboard';
   const enDetalle = vista === 'proyectos' && !!ruta.id;
   const actual = enDetalle ? { nombre: 'Detalle del Proyecto', desc: 'Tablero Kanban de tareas' } : vista === 'perfil' ? { nombre: 'Mi perfil', desc: 'Tus datos y tu contraseña' } : MENU.find((m) => m.id === vista)!;
@@ -128,6 +140,11 @@ export function App() {
           </div>
         </header>
         <main id="contenido" className="p-4 md:p-8 pb-24 md:pb-8" tabIndex={-1}>
+          {falloCarga && !cargado && (
+            <div className="mb-4 p-4 rounded-xl bg-red-50 text-red-800 text-sm flex flex-wrap items-center justify-between gap-3" role="alert">
+              <span>No se pudieron cargar los datos. Si el servidor estaba dormido, puede tardar hasta un minuto en despertar.</span>
+              <button onClick={() => { setFalloCarga(false); recargar(); }} className={botonSecundario}>Reintentar</button>
+            </div>)}
           {vista === 'dashboard' && <Dashboard c={ctx} />}
           {vista === 'proyectos' && !enDetalle && <Proyectos c={ctx} />}
           {enDetalle && <Detalle c={ctx} id={ruta.id!} />}

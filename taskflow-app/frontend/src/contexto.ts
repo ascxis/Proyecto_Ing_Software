@@ -6,7 +6,7 @@ export interface PedidoConfirmacion { titulo: string; mensaje: ReactNode; accion
 /** Estado compartido por las vistas: datos cargados, sesión y acciones transversales (avisos, confirmación, panel de tarea). */
 export interface Ctx {
   yo: Usuario; setYo: (u: Usuario) => void;
-  usuarios: Usuario[]; proyectos: Proyecto[]; tareas: Tarea[]; cargado: boolean;
+  usuarios: Usuario[]; proyectos: Proyecto[]; tareas: Tarea[]; cargado: boolean; falloCarga: boolean;
   recargar: () => Promise<void>;
   aviso: (m: string, error?: boolean) => void;
   confirmar: (p: PedidoConfirmacion) => Promise<boolean>;

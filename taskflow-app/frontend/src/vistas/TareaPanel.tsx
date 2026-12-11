@@ -11,13 +11,14 @@ import { BadgeVencimiento, FechaLimite, FormTarea } from './comunes';
 export function TareaPanel({ c, id, onClose }: { c: Ctx; id: string; onClose: () => void }) {
   const t = c.tareas.find((x) => x.id === id);
   const ref = useFocoAtrapado(onClose); const idTitulo = useId();
-  const [editando, setEditando] = useState(false);
+  // Versión de la tarea al abrir el formulario: se envía con el borrador para que una recarga intermedia no oculte un conflicto.
+  const [editando, setEditando] = useState<number | null>(null);
   if (!t) {
     return (
       <div className="fixed inset-0 z-40 bg-black/30 flex justify-end" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
         <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Detalle de la tarea" className="bg-white w-full sm:max-w-xl h-full p-6 outline-none">
           <button onClick={onClose} aria-label="Cerrar" className="float-right p-1 rounded-lg hover:bg-gray-100"><IconoCerrar /></button>
-          <p className="mt-10 text-gray-600">{c.cargado ? 'La tarea no existe o no tienes acceso.' : 'Cargando…'}</p>
+          <p className="mt-10 text-gray-600">{c.cargado ? 'La tarea no existe o no tienes acceso.' : c.falloCarga ? 'No se pudieron cargar los datos. Usa «Reintentar» en la página.' : 'Cargando…'}</p>
         </div>
       </div>);
   }
@@ -30,10 +31,10 @@ export function TareaPanel({ c, id, onClose }: { c: Ctx; id: string; onClose: ()
     catch (err) { c.aviso(mensajeError(err), true); await c.recargar(); }
   }
   async function guardar(f: TareaForm) {
-    try { await api.editarTarea(tarea.id, f, tarea.version); await c.recargar(); setEditando(false); c.aviso('Tarea actualizada'); }
+    try { await api.editarTarea(tarea.id, f, editando ?? tarea.version); await c.recargar(); setEditando(null); c.aviso('Tarea actualizada'); }
     catch (err) {
       c.aviso(mensajeError(err), true);
-      if (err instanceof ApiError && err.status === 409) { await c.recargar(); setEditando(false); }   // otra persona la cambió: se muestra la versión vigente
+      if (err instanceof ApiError && err.status === 409) { await c.recargar(); setEditando(null); }   // otra persona la cambió: se muestra la versión vigente
     }
   }
   async function eliminar() {
@@ -46,7 +47,7 @@ export function TareaPanel({ c, id, onClose }: { c: Ctx; id: string; onClose: ()
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={idTitulo} className="bg-white w-full sm:max-w-xl h-full overflow-y-auto shadow-2xl outline-none flex flex-col">
         <div className="sticky top-0 bg-white border-b border-gray-100 px-5 py-3 flex items-center gap-2 z-10">
           <span className="text-xs text-gray-600 flex-1 min-w-0 truncate">{p?.nombre}</span>
-          {esCreador && <button onClick={() => setEditando(true)} className="inline-flex items-center gap-1 text-sm px-3 py-1.5 rounded-lg hover:bg-gray-100"><IconoEditar size={16} />Editar</button>}
+          {esCreador && <button onClick={() => setEditando(tarea.version)} className="inline-flex items-center gap-1 text-sm px-3 py-1.5 rounded-lg hover:bg-gray-100"><IconoEditar size={16} />Editar</button>}
           {esCreador && <button onClick={eliminar} className="inline-flex items-center gap-1 text-sm text-red-700 px-3 py-1.5 rounded-lg hover:bg-red-50" aria-label="Eliminar tarea"><IconoPapelera size={16} /></button>}
           <button onClick={onClose} aria-label="Cerrar panel" className="p-1.5 rounded-lg hover:bg-gray-100"><IconoCerrar /></button>
         </div>
@@ -68,7 +69,7 @@ export function TareaPanel({ c, id, onClose }: { c: Ctx; id: string; onClose: ()
           <Comentarios c={c} tareaId={t.id} />
         </div>
       </div>
-      {editando && p && <FormTarea titulo="Editar tarea" accion="Guardar cambios" miembros={p.miembros} aviso={c.aviso} onClose={() => setEditando(false)} onGuardar={guardar}
+      {editando !== null && p && <FormTarea titulo="Editar tarea" accion="Guardar cambios" miembros={p.miembros} aviso={c.aviso} onClose={() => setEditando(null)} onGuardar={guardar}
         inicial={{ titulo: t.titulo, descripcion: t.descripcion, prioridad: t.prioridad, fechaLimite: t.fechaLimite || '', asignadoId: t.asignadoId }} />}
     </div>
   );
@@ -119,7 +120,8 @@ function Adjuntos({ c, tareaId, esCreador }: { c: Ctx; tareaId: string; esCreado
   const [subiendo, setSubiendo] = useState(false); const [arrastrando, setArrastrando] = useState(false);
   const [vista, setVista] = useState<{ url: string; nombre: string } | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => () => { if (vista) URL.revokeObjectURL(vista.url); }, [vista]);
+  const montado = useRef(true);
+  useEffect(() => { montado.current = true; return () => { montado.current = false; }; }, []);
 
   async function subir(archivos: FileList | File[]) {
     for (const a of Array.from(archivos)) {
@@ -132,7 +134,9 @@ function Adjuntos({ c, tareaId, esCreador }: { c: Ctx; tareaId: string; esCreado
   }
   async function descargar(a: Adjunto, ver = false) {
     try {
-      const url = URL.createObjectURL(await api.contenidoAdjunto(a.id));
+      const blob = await api.contenidoAdjunto(a.id);
+      if (!montado.current) return;   // el panel se cerró durante la descarga: no se crea ninguna URL
+      const url = URL.createObjectURL(blob);
       if (ver) { setVista({ url, nombre: a.nombre }); return; }
       const enlace = document.createElement('a'); enlace.href = url; enlace.download = a.nombre; document.body.appendChild(enlace); enlace.click(); enlace.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
@@ -164,11 +168,18 @@ function Adjuntos({ c, tareaId, esCreador }: { c: Ctx; tareaId: string; esCreado
         <label className={`${botonSecundario} mt-2 cursor-pointer py-1.5 text-sm`}>Elegir archivo<input ref={input} type="file" multiple accept={EXTENSIONES_ADJUNTO} className="sr-only" aria-label="Adjuntar archivo" disabled={subiendo} onChange={(e) => e.target.files && subir(e.target.files)} /></label>
         <p className="text-xs text-gray-500 mt-2">Imágenes, PDF, Office (docx, xlsx, pptx) o texto · máximo 5 MB</p>
       </div>
-      {vista && (
-        <div className="fixed inset-0 z-[70] bg-black/80 flex flex-col items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={`Vista previa de ${vista.nombre}`} onClick={() => setVista(null)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setVista(null); } }}>
-          <button autoFocus onClick={() => setVista(null)} className="self-end text-white p-2" aria-label="Cerrar vista previa"><IconoCerrar size={24} /></button>
-          <img src={vista.url} alt={vista.nombre} className="max-h-[85vh] max-w-full rounded-lg bg-white" />
-        </div>)}
+      {vista && <VistaPrevia url={vista.url} nombre={vista.nombre} onClose={() => setVista(null)} />}
     </section>
   );
+}
+
+/** Vista previa de una imagen: atrapa el foco, cierra con Escape, devuelve el foco a «Ver» y libera la URL al cerrarse. */
+function VistaPrevia({ url, nombre, onClose }: { url: string; nombre: string; onClose: () => void }) {
+  const ref = useFocoAtrapado(onClose);
+  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  return (
+    <div ref={ref} tabIndex={-1} className="fixed inset-0 z-[70] bg-black/80 flex flex-col items-center justify-center p-4 outline-none" role="dialog" aria-modal="true" aria-label={`Vista previa de ${nombre}`} onClick={onClose}>
+      <button data-autofocus onClick={onClose} className="self-end text-white p-2" aria-label="Cerrar vista previa"><IconoCerrar size={24} /></button>
+      <img src={url} alt={nombre} className="max-h-[85vh] max-w-full rounded-lg bg-white" />
+    </div>);
 }

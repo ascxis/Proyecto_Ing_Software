@@ -32,14 +32,13 @@ public class AuthService {
         return new SesionDto(jwt.generar(u.getId()), Mapeo.usuario(u));
     }
 
-    /** Con límite de intentos: 5 fallos en 15 min por correo → 429 hasta que caduque el más antiguo. */
+    /** Con límite de intentos: el intento se reserva antes de verificar; 5 fallos en 15 min por correo → 429. */
     public SesionDto iniciar(LoginReq r) {
-        limite.exigirPermitido(r.correo());
+        limite.reservarIntento(r.correo());
         Usuario u = usuarios.findByCorreoIgnoreCase(r.correo() == null ? "" : r.correo())
                 .filter(x -> r.clave() != null && encoder.matches(r.clave(), x.getClaveHash()))
                 .orElse(null);
         if (u == null) {
-            limite.registrarFallo(r.correo());
             throw new ReglaNegocioException(ReglaNegocioException.Tipo.NO_AUTENTICADO, "Correo o contraseña incorrectos");
         }
         limite.limpiar(r.correo());

@@ -128,4 +128,13 @@ class PerfilEdicionYAccesoTest {
         for (int i = 0; i < 4; i++) llamar("POST", "/api/auth/login", null, Map.of("correo", correoAna, "clave", "mala"), 401);
         llamar("POST", "/api/auth/login", null, Map.of("correo", correoAna, "clave", "secreto1"), 200);
     }
+
+    @Test void asignarConTituloYProyectoDe255_noRevierteLaTarea_yElAvisoSeRecorta() throws Exception {
+        String largo = "N".repeat(255);
+        String pid = llamar("POST", "/api/proyectos", ana, Map.of("nombre", largo, "miembrosIds", List.of(beto.id())), 201).get("id").asText();
+        llamar("POST", "/api/proyectos/" + pid + "/tareas", ana, Map.of("titulo", "T".repeat(255), "asignadoId", beto.id()), 201);
+        String aviso = llamar("GET", "/api/notificaciones", beto, null, 200).get(0).get("mensaje").asText();
+        assertEquals(525, aviso.length());
+        assertTrue(aviso.endsWith("…"));
+    }
 }

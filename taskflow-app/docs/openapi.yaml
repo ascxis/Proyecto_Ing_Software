@@ -346,7 +346,13 @@ paths:
       tags: [Colaboración]
       summary: Descargar el archivo (Content-Disposition attachment, X-Content-Type-Options nosniff)
       responses:
-        '200': { description: Contenido del archivo, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '200':
+          description: 'Contenido del archivo con el tipo MIME detectado al subirlo (image/png, image/jpeg, image/gif, image/webp, application/pdf, Office OpenXML, text/plain|csv|markdown;charset=utf-8)'
+          headers:
+            Content-Disposition: { description: "attachment; filename*=UTF-8''<nombre codificado>", schema: { type: string } }
+            X-Content-Type-Options: { description: nosniff, schema: { type: string } }
+            Cache-Control: { description: 'private, no-store', schema: { type: string } }
+          content: { '*/*': { schema: { type: string, format: binary } } }
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
   /api/adjuntos/{id}:

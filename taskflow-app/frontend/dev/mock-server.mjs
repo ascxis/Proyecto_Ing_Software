@@ -13,7 +13,8 @@ const nid = (p) => p + (++seq);
 const hash = (s) => crypto.createHash('sha256').update('salt:' + s).digest('hex');
 
 const db = { usuarios: [], proyectos: [], tareas: [], notifs: [], comentarios: [], adjuntos: [] };
-const fallos = new Map();   // límite de intentos de login por correo (espejo de LimiteIntentos)
+const fallos = new Map();   // correo -> marcas de tiempo de intentos en la ventana (espejo de LimiteIntentos)
+const VENTANA_MS = 15 * 60 * 1000;
 function seed() {
   db.usuarios = [
     { id: 'u1', nombre: 'Administrador', correo: 'admin@gmail.com', clave: hash('admin123'), cargo: 'Project Manager' },
@@ -48,6 +49,9 @@ function auth(req) {
   return db.usuarios.find((u) => u.id === c.sub) || null;
 }
 const pub = (u) => ({ id: u.id, nombre: u.nombre, correo: u.correo, cargo: u.cargo || '' });
+// Ley 1581, como AuthService.enmascarar: de los demás usuarios solo se entrega a***@dominio.
+const enmascarar = (c) => { const i = c.indexOf('@'); return i <= 0 ? '***' : c[0] + '***' + c.slice(i); };
+const pubPara = (yo) => (u) => (u.id === yo.id ? pub(u) : { ...pub(u), correo: enmascarar(u.correo) });
 const esMiembro = (p, uid) => p.miembros.some((m) => m.usuarioId === uid);
 function notificar(destId, mensaje) { db.notifs.unshift({ id: nid('n'), destinatarioId: destId, mensaje, fecha: Date.now(), leida: false }); }
 function vista(p) {
@@ -72,15 +76,28 @@ async function archivoDe(req) {
   }
   return null;
 }
-/** Detección por firma, como TipoArchivo del backend (versión resumida para pruebas). */
+/** Extensión + firma, igual que TipoArchivo del backend: la extensión elige el tipo y los bytes deben coincidir. */
 function tipoDe(nombre, b) {
-  const ext = (nombre.split('.').pop() || '').toLowerCase(), empieza = (h) => b.subarray(0, h.length).equals(Buffer.from(h));
-  if (empieza([0x89, 0x50, 0x4e, 0x47])) return 'image/png';
-  if (empieza([0xff, 0xd8, 0xff])) return 'image/jpeg';
-  if (b.subarray(0, 4).toString() === '%PDF') return 'application/pdf';
-  if (['txt', 'csv', 'md'].includes(ext) && !b.includes(0)) return 'text/plain;charset=utf-8';
-  return null;
+  const ext = nombre.includes('.') ? nombre.split('.').pop().toLowerCase() : '';
+  const en = (i, h) => b.length >= i + h.length && b.subarray(i, i + h.length).equals(Buffer.from(h));
+  const office = (sub) => (en(0, [0x50, 0x4b, 3, 4]) ? 'application/vnd.openxmlformats-officedocument.' + sub : null);
+  const texto = (sub) => { if (b.includes(0)) return null; try { new TextDecoder('utf-8', { fatal: true }).decode(b); return `text/${sub};charset=utf-8`; } catch { return null; } };
+  switch (ext) {
+    case 'png': return en(0, [0x89, 0x50, 0x4e, 0x47]) ? 'image/png' : null;
+    case 'jpg': case 'jpeg': return en(0, [0xff, 0xd8, 0xff]) ? 'image/jpeg' : null;
+    case 'gif': return en(0, Buffer.from('GIF87a')) || en(0, Buffer.from('GIF89a')) ? 'image/gif' : null;
+    case 'webp': return en(0, Buffer.from('RIFF')) && en(8, Buffer.from('WEBP')) ? 'image/webp' : null;
+    case 'pdf': return en(0, Buffer.from('%PDF-')) ? 'application/pdf' : null;
+    case 'docx': return office('wordprocessingml.document');
+    case 'xlsx': return office('spreadsheetml.sheet');
+    case 'pptx': return office('presentationml.presentation');
+    case 'txt': return texto('plain');
+    case 'csv': return texto('csv');
+    case 'md': return texto('markdown');
+    default: return null;
+  }
 }
+const MAX_ALMACENAMIENTO = 100 * 1024 * 1024;
 const ESTADOS = ['PENDIENTE', 'EN_PROCESO', 'COMPLETADA'];
 const NOMBRE_ESTADO = { PENDIENTE: 'pendiente', EN_PROCESO: 'en proceso', COMPLETADA: 'completada' };
 
@@ -101,13 +118,15 @@ async function api(req, res, url) {
   }
   if (p === '/api/auth/login' && m === 'POST') {
     const b = await body(req); const clave = (b.correo || '').trim().toLowerCase(), u = db.usuarios.find((x) => x.correo.toLowerCase() === clave);
-    if ((fallos.get(clave) || 0) >= 5) return err(res, 429, 'Demasiados intentos fallidos. Espera 15 min antes de volver a intentarlo.');
-    if (!u || u.clave !== hash(b.clave || '')) { fallos.set(clave, (fallos.get(clave) || 0) + 1); return err(res, 401, 'Correo o contraseña incorrectos'); }
+    const ahora = Date.now(), lista = (fallos.get(clave) || []).filter((t) => t >= ahora - VENTANA_MS);
+    if (lista.length >= 5) { fallos.set(clave, lista); return err(res, 429, 'Demasiados intentos fallidos. Espera 15 min antes de volver a intentarlo.'); }
+    lista.push(ahora); fallos.set(clave, lista);   // se reserva antes de comprobar la clave, como el backend
+    if (!u || u.clave !== hash(b.clave || '')) return err(res, 401, 'Correo o contraseña incorrectos');
     fallos.delete(clave);
     return send(res, 200, { token: sign(u), usuario: pub(u) });
   }
   const me = auth(req); if (!me) return err(res, 401, 'No autenticado');
-  if (p === '/api/usuarios' && m === 'GET') return send(res, 200, db.usuarios.map(pub));
+  if (p === '/api/usuarios' && m === 'GET') return send(res, 200, db.usuarios.map(pubPara(me)));
   if (p === '/api/usuarios/me' && m === 'GET') return send(res, 200, pub(me));
   if (p === '/api/usuarios/me' && m === 'PUT') {
     const b = await body(req); const nombre = (b.nombre || '').trim(), cargo = (b.cargo || '').trim();
@@ -142,6 +161,8 @@ async function api(req, res, url) {
     if (seg.length === 3 && m === 'DELETE') {
       if (!esCreador) return err(res, 403, 'Solo el creador puede eliminar el proyecto');
       if (db.tareas.some((t) => t.proyectoId === pr.id && t.estado !== 'COMPLETADA')) return err(res, 409, 'No se puede eliminar un proyecto con tareas sin completar (RN-04)');
+      const ids = new Set(db.tareas.filter((t) => t.proyectoId === pr.id).map((t) => t.id));
+      db.comentarios = db.comentarios.filter((c) => !ids.has(c.tareaId)); db.adjuntos = db.adjuntos.filter((a) => !ids.has(a.tareaId));   // cascada, como V2
       db.tareas = db.tareas.filter((t) => t.proyectoId !== pr.id); db.proyectos = db.proyectos.filter((x) => x !== pr); return send(res, 204);
     }
     if (seg[3] === 'tareas' && m === 'GET') return send(res, 200, db.tareas.filter((t) => t.proyectoId === pr.id));
@@ -162,7 +183,7 @@ async function api(req, res, url) {
     }
     if (seg[3] === 'miembros' && seg[4] && m === 'DELETE') {
       if (!esCreador) return err(res, 403, 'Solo el creador gestiona miembros'); if (seg[4] === pr.creadorId) return err(res, 400, 'No se puede quitar al creador (RN-06)');
-      pr.miembros = pr.miembros.filter((x) => x.usuarioId !== seg[4]); db.tareas.forEach((t) => { if (t.proyectoId === pr.id && t.asignadoId === seg[4]) t.asignadoId = null; });
+      pr.miembros = pr.miembros.filter((x) => x.usuarioId !== seg[4]); db.tareas.forEach((t) => { if (t.proyectoId === pr.id && t.asignadoId === seg[4]) { t.asignadoId = null; t.version++; } });
       return send(res, 200, vista(pr));
     }
   }
@@ -173,8 +194,9 @@ async function api(req, res, url) {
     if (seg[3] === 'estado' && m === 'PATCH') {
       const b = await body(req);
       if (!ESTADOS.includes(b.estado)) return err(res, 400, 'Estado inválido');
+      if (b.version == null) return err(res, 400, 'La versión de la tarea es obligatoria');
       if (t.asignadoId !== me.id) return err(res, 403, 'Solo el usuario asignado puede cambiar el estado de la tarea (RN-02)');
-      if (b.version !== undefined && b.version !== t.version) return err(res, 409, 'La tarea fue modificada por otra persona; recarga e intenta de nuevo');
+      if (b.version !== t.version) return err(res, 409, 'La tarea fue modificada por otra persona; recarga e intenta de nuevo');
       if (t.estado === b.estado) return send(res, 200, t);
       t.estado = b.estado; t.version++;
       if (pr.creadorId !== me.id) notificar(pr.creadorId, `${me.nombre} cambió "${t.titulo}" a ${NOMBRE_ESTADO[b.estado]}`);
@@ -185,7 +207,9 @@ async function api(req, res, url) {
       if (b.version != null && b.version !== t.version) return err(res, 409, 'La tarea fue modificada por otra persona; recarga e intenta de nuevo');
       if (b.titulo != null) { b.titulo = String(b.titulo).trim(); if (!b.titulo) return err(res, 400, 'El título es obligatorio'); if (b.titulo.length > 255) return err(res, 400, 'El título admite como máximo 255 caracteres'); }
       if (b.asignadoId && !esMiembro(pr, b.asignadoId)) return err(res, 400, 'Solo se puede asignar a un miembro del proyecto (RN-01)');
-      const antes = t.asignadoId; Object.assign(t, { titulo: b.titulo ?? t.titulo, descripcion: b.descripcion ?? t.descripcion, prioridad: b.prioridad ?? t.prioridad, fechaLimite: b.fechaLimite ?? t.fechaLimite, asignadoId: b.asignadoId === undefined ? t.asignadoId : (b.asignadoId || null) }); t.version++;
+      const antes = t.asignadoId, previo = JSON.stringify(t);
+      Object.assign(t, { titulo: b.titulo ?? t.titulo, descripcion: b.descripcion ?? t.descripcion, prioridad: b.prioridad ?? t.prioridad, fechaLimite: b.fechaLimite ?? t.fechaLimite, asignadoId: b.asignadoId === undefined ? t.asignadoId : (b.asignadoId || null) });
+      if (JSON.stringify(t) !== previo) t.version++;   // Hibernate solo sube la versión si algo cambió
       if (t.asignadoId && t.asignadoId !== antes) notificar(t.asignadoId, `Se te asignó la tarea "${t.titulo}" en ${pr.nombre}`);
       return send(res, 200, t);
     }
@@ -201,15 +225,18 @@ async function api(req, res, url) {
     if (seg[3] === 'adjuntos' && m === 'GET') return send(res, 200, db.adjuntos.filter((a) => a.tareaId === t.id).map(({ contenido, ...a }) => a).reverse());
     if (seg[3] === 'adjuntos' && m === 'POST') {
       const f = await archivoDe(req); if (!f || f.contenido.length === 0) return err(res, 400, 'Falta el archivo');
-      if (f.contenido.length > 5 * 1024 * 1024) return err(res, 400, 'El archivo supera 5 MB');
+      if (f.contenido.length > 5 * 1024 * 1024) return err(res, 413, 'El archivo supera 5 MB');
       const tipo = tipoDe(f.nombre, f.contenido); if (!tipo) return err(res, 400, 'Tipo de archivo no permitido');
       const nombre = f.nombre.split(/[\\/]/).pop().trim() || 'archivo';
+      if (db.adjuntos.reduce((s, x) => s + x.tamano, 0) + f.contenido.length > MAX_ALMACENAMIENTO) return err(res, 409, 'Se alcanzó el límite de almacenamiento de adjuntos (100 MB)');
       const a = { id: nid('a'), tareaId: t.id, nombre, tipo, tamano: f.contenido.length, subidoPorId: me.id, subidoPorNombre: me.nombre, creadoEn: Date.now(), contenido: f.contenido };
       db.adjuntos.push(a); const { contenido, ...meta } = a; return send(res, 201, meta);
     }
   }
   if (seg[1] === 'comentarios' && seg[2] && m === 'DELETE') {
     const c = db.comentarios.find((x) => x.id === seg[2]); if (!c) return err(res, 404, 'Comentario no encontrado');
+    const tc = db.tareas.find((x) => x.id === c.tareaId), pc = tc && db.proyectos.find((x) => x.id === tc.proyectoId);
+    if (!pc || !esMiembro(pc, me.id)) return err(res, 404, 'Comentario no encontrado');   // quien salió del proyecto ya no ve la tarea
     if (c.autorId !== me.id) return err(res, 403, 'Solo el autor puede eliminar su comentario');
     db.comentarios = db.comentarios.filter((x) => x !== c); return send(res, 204);
   }

@@ -181,7 +181,12 @@ await caso('E2E-22 adjuntos: se sube una imagen, se lista y se rechaza un archiv
   await page.getByTestId('adjunto').filter({ hasText: 'captura.png' }).waitFor();
   await page.getByLabel('Adjuntar archivo').setInputFiles({ name: 'virus.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('MZ fake') });
   await page.getByRole('status').filter({ hasText: 'Tipo de archivo no permitido' }).waitFor();
-  assert.equal(await page.getByTestId('adjunto').count(), 1);
+  // Bytes de PNG con extensión .exe: la extensión manda, como en TipoArchivo del backend.
+  await page.getByLabel('Adjuntar archivo').setInputFiles({ name: 'disfrazado.exe', mimeType: 'image/png', buffer: PNG });
+  await page.getByRole('status').filter({ hasText: 'Tipo de archivo no permitido' }).waitFor();
+  await page.getByLabel('Adjuntar archivo').setInputFiles({ name: 'animacion.gif', mimeType: 'image/gif', buffer: Buffer.from('GIF89a  ', 'latin1') });
+  await page.getByTestId('adjunto').filter({ hasText: 'animacion.gif' }).waitFor();
+  assert.equal(await page.getByTestId('adjunto').count(), 2);
 });
 await caso('E2E-23 búsqueda y filtros en Tareas: buscar «react» deja una sola tarea', async (page) => {
   await entrar(page, 'admin@gmail.com', 'admin123');
